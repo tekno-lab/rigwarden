@@ -44,7 +44,7 @@
 - **One verdict per part** – each disk, the processor, each graphics card and the battery show **Good / Warning / Problem / Can't measure**, grouped by hardware with Windows event log notes at the bottom, with what was measured, what it should be and what to do.
 - **Disks** – NVMe health log and SATA SMART table (wear, bad sectors, temperature, power-on hours), free space and Windows' drive error log. No administrator rights needed.
 - **Graphics** – temperature, throttling and driver resets. **Battery** – capacity left compared with new, charge cycles.
-- **Optional 5 / 10 minute load tests** – processor (every core, each result checked) and graphics (heavy WebGL load, wrong-pixel check). Plugged in only, with a Stop button and automatic stop when too hot. The browser decides which graphics card runs the test; RigWarden measures which one it was.
+- **Optional 5 / 10 minute load tests** – processor (every core, each result checked) and graphics (heavy WebGL load, wrong-pixel check). Plugged in only, with a Stop button and automatic stop when too hot. Windows decides which graphics card runs the test; RigWarden measures which one it was.
 - **CPU temperature (Intel and AMD Ryzen)** – needs the free, signed [PawnIO](https://pawnio.eu) driver. Nothing is installed unless you press the button, which runs `winget install --id namazso.PawnIO`; reading it needs administrator rights. Without it the processor is judged on speed, test errors and Windows' hardware error log.
 - **Progress bar** – shows how far the check is and which part it is on.
 - **Shows its criteria** – the page lists what is and isn't tested, and every card has **What is checked** with its exact Warning and Problem limits. RAM is not tested and drives get no surface scan (it reads the health data the drive reports).
@@ -69,7 +69,7 @@
 ## Quick start
 
 ### Download
-Grab `RigWarden.exe` from the [Releases](../../releases) page and run it. A window opens; the app keeps running in the background (tray icon) until you press **Quit**.
+Grab `RigWarden.exe` from the [Releases](../../releases) page and run it. RigWarden opens in its own window (no web browser needed); it keeps running in the background (tray icon) until you press **Quit**. The window is drawn with Microsoft's WebView2 runtime, which comes with Windows 11; without it RigWarden falls back to an Edge or Chrome window. While the window is open those helper processes use a few hundred MB, and closing it frees them.
 
 > The executable is not code-signed, so Windows SmartScreen may warn on first run ("More info → Run anyway"). Building it yourself (below) gives you the same program.
 

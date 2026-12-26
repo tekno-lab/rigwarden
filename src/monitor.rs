@@ -88,7 +88,9 @@ pub fn collect() -> BTreeMap<String, App> {
     let mut owned: HashMap<u32, &'static str> = HashMap::new();
     for (pid, shared) in window::ui_hosts() {
         owned.insert(pid, if shared { "shared" } else { "dedicated" });
-        if !shared {
+        if pid == std::process::id() {
+            owned.extend(procs::webview_children(&all).into_iter().map(|c| (c, "child"))); // not the other programs we start
+        } else if !shared {
             owned.extend(procs::descendants(&all, pid).into_iter().map(|c| (c, "child")));
         }
     }
@@ -503,11 +505,14 @@ pub fn self_name() -> String {
 fn self_usage() -> Value {
     let me = std::process::id();
     let all = procs::list();
-    let own = all.iter().find(|p| p.pid == me);
+    // us plus the processes drawing our window
+    let mut ids = procs::webview_children(&all);
+    ids.push(me);
+    let own: Vec<&Proc> = all.iter().filter(|p| ids.contains(&p.pid)).collect();
     let db = std::fs::metadata(&store::paths().db).map(|m| m.len()).unwrap_or(0);
-    let cpu = lock(&SELF_METER).cpu.read();
-    json!({"rss": own.map(|p| p.rss).unwrap_or(0), "private": own.map(|p| p.private).unwrap_or(0), "cpu": cpu,
-           "threads": own.map(|p| p.threads).unwrap_or(0), "procs": 1, "db": db})
+    let cpu = lock(&SELF_METER).cpu.read(&ids);
+    json!({"rss": own.iter().map(|p| p.rss).sum::<u64>(), "private": own.iter().map(|p| p.private).sum::<u64>(), "cpu": cpu,
+           "threads": own.iter().map(|p| p.threads).sum::<u32>(), "procs": own.len(), "db": db})
 }
 
 pub fn now_payload() -> Value {

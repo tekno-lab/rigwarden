@@ -114,6 +114,13 @@ pub fn names() -> HashMap<u32, String> {
     list().into_iter().map(|p| (p.pid, p.name)).collect()
 }
 
+/// The processes WebView2 runs to draw our window.
+pub fn webview_children(all: &[Proc]) -> Vec<u32> {
+    let mut found = descendants(all, std::process::id());
+    found.retain(|pid| all.iter().any(|p| p.pid == *pid && p.name.eq_ignore_ascii_case("msedgewebview2.exe")));
+    found
+}
+
 /// All descendants of `root`; a child must be younger than its parent (PIDs get reused).
 pub fn descendants(all: &[Proc], root: u32) -> Vec<u32> {
     let Some(top) = all.iter().find(|p| p.pid == root) else { return Vec::new() };
@@ -236,28 +243,32 @@ impl CpuLoad {
     }
 }
 
-/// RigWarden's own CPU use between two calls, as a share of the whole machine.
+/// CPU use of our own processes between two calls, as a share of the whole machine.
 pub struct SelfCpu {
     at: f64,
-    busy: u64,
+    busy: std::collections::HashMap<u32, u64>,
 }
 
 impl SelfCpu {
     pub fn new() -> SelfCpu {
-        SelfCpu { at: win::now(), busy: Self::busy() }
+        let mut meter = SelfCpu { at: win::now(), busy: Default::default() };
+        meter.read(&[std::process::id()]);
+        meter
     }
-    fn busy() -> u64 {
-        times(unsafe { GetCurrentProcess() }).map(|t| t.1 + t.2).unwrap_or(0)
-    }
-    pub fn read(&mut self) -> f64 {
-        let (at, busy) = (win::now(), Self::busy());
-        let (dt, used) = (at - self.at, busy.saturating_sub(self.busy) as f64 / 1e7);
+    /// A process seen for the first time counts from the next call.
+    pub fn read(&mut self, pids: &[u32]) -> f64 {
+        let busy: std::collections::HashMap<u32, u64> = pids
+            .iter()
+            .filter_map(|&pid| Some((pid, times(open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?.0).map(|t| t.1 + t.2)?)))
+            .collect();
+        let used: u64 = busy.iter().filter_map(|(pid, now)| Some(now.saturating_sub(*self.busy.get(pid)?))).sum();
+        let (at, dt) = (win::now(), win::now() - self.at);
         self.at = at;
         self.busy = busy;
         if dt <= 0.0 {
             0.0
         } else {
-            100.0 * used / dt / logical_cpus() as f64
+            100.0 * (used as f64 / 1e7) / dt / logical_cpus() as f64
         }
     }
 }

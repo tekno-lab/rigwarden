@@ -103,7 +103,7 @@ function renderDrawer(det){
   $('#d-name').textContent=S.open;
   $('#d-sub').textContent=a?`${fmtB(a.rss)} working set · ${fmtB(a.private)} private · ${a.procs} process${a.procs>1?'es':''}`:'not running';
   if(det){
-    $('#d-procs').innerHTML=det.procs.map(p=>`<tr><td>${p.pid}${p.capped?' <span class="pill">capped</span>':''}${p.ui?` <span class="badge ours" title="${p.ui==='shared'?'This browser process draws RigWarden\'s own window (and also your other browser windows)':'Part of the browser that draws RigWarden\'s own window'}">RigWarden window</span>`:''}<div class="cmd" title="${esc(p.cmd)}">${esc(p.cmd)}</div></td><td class="r">${fmtB(p.rss)}</td><td class="r">${fmtB(p.private)}</td>
+    $('#d-procs').innerHTML=det.procs.map(p=>`<tr><td>${p.pid}${p.capped?' <span class="pill">capped</span>':''}${p.ui?` <span class="badge ours" title="${p.ui==='shared'?'This browser process draws RigWarden\'s own window (and also your other browser windows)':'Draws RigWarden\'s own window'}">RigWarden window</span>`:''}<div class="cmd" title="${esc(p.cmd)}">${esc(p.cmd)}</div></td><td class="r">${fmtB(p.rss)}</td><td class="r">${fmtB(p.private)}</td>
       <td class="r"><button class="btn sm" data-tp="${p.pid}">Trim</button> ${det.protected?'':`<button class="btn sm danger" data-kp="${p.pid}" data-ui="${p.ui?1:0}">End</button>`}</td></tr>`).join('');
     $('#d-kill').classList.toggle('hide',det.protected);
   }
@@ -135,7 +135,7 @@ document.body.addEventListener('click',async e=>{
   else if(d.trim!==undefined){const r=await api('/api/trim',{name:d.trim});toast(`${d.trim}: freed ~${fmtB(r.freed)}${r.failed?` (${r.failed} not accessible)`:''}`);loadNow()}
   else if(d.limit!==undefined){location.href='/limiter.html?app='+encodeURIComponent(d.limit)}
   else if(d.tp){const r=await api('/api/trim',{pid:+d.tp});toast(r.ok?'Trimmed':'Not accessible');loadNow()}
-  else if(d.kp){if(confirm('End process '+d.kp+'? Unsaved work in it will be lost.'+(d.ui==='1'?"\n\nThis process belongs to the browser that draws RigWarden's own window – ending it may close the dashboard.":''))){await api('/api/kill',{pid:+d.kp});loadNow()}}
+  else if(d.kp){if(confirm('End process '+d.kp+'? Unsaved work in it will be lost.'+(d.ui==='1'?"\n\nThis process belongs to the program that draws RigWarden's own window – ending it may close the dashboard.":''))){await api('/api/kill',{pid:+d.kp});loadNow()}}
 });
 $('#d-close').onclick=()=>{S.open=null;$('#drawer').classList.remove('open')};
 $('#d-trim').onclick=async()=>{const r=await api('/api/trim',{name:S.open});toast(`Freed ~${fmtB(r.freed)}`);loadNow()};

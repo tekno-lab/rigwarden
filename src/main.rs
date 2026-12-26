@@ -107,7 +107,7 @@ fn claim_port(takeover: bool, no_open: bool) -> Option<(tiny_http::Server, Optio
             }
             // already running: just show / focus its window
             if !no_open && !instance::ask("/api/show") {
-                window::open();
+                window::open_in_browser(); // this process is about to exit, so it cannot host the window itself
             }
             return None;
         }
