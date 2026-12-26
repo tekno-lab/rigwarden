@@ -11,7 +11,7 @@ fn main() {
         ("LegalCopyright", "PolyForm Noncommercial License 1.0.0"),
         ("OriginalFilename", "RigWarden.exe"),
         ("ProductName", "RigWarden"),
-        ("Comments", "https://github.com/rigwarden/rigwarden"),
+        ("Comments", "https://github.com/tekno-lab/rigwarden"),
     ] {
         res.set(key, value);
     }

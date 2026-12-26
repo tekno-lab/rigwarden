@@ -198,7 +198,7 @@ fn do_install(desktop: bool, startup: bool) -> Result<(), String> {
     let key = win::Key::create(HKEY_LOCAL_MACHINE, UNINSTALL_KEY).or_else(|_| win::Key::create(HKEY_CURRENT_USER, UNINSTALL_KEY)).map_err(io)?;
     for (name, value) in [("DisplayName", "RigWarden".to_string()), ("DisplayVersion", store::VERSION.to_string()), ("Publisher", "tekno-lab".to_string()),
         ("InstallLocation", dir.to_string_lossy().into_owned()), ("DisplayIcon", exe.clone()), ("UninstallString", format!("\"{exe}\" --uninstall")),
-        ("URLInfoAbout", "https://github.com/rigwarden/rigwarden".to_string())]
+        ("URLInfoAbout", "https://github.com/tekno-lab/rigwarden".to_string())]
     {
         key.set_string(name, &value);
     }
