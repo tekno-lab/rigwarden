@@ -91,7 +91,7 @@ fn info() -> Value {
     let p = paths();
     let size = std::fs::metadata(&p.db).map(|m| m.len()).unwrap_or(0);
     let maximized = cfg()["window_maximized"].as_bool().unwrap_or(true);
-    json!({"admin": win::is_admin(), "data_dir": p.data_dir, "data_source": p.data_source, "app_dir": p.app_dir, "db_size": size, "frozen": true,
+    json!({"app": "RigWarden", "admin": win::is_admin(), "data_dir": p.data_dir, "data_source": p.data_source, "app_dir": p.app_dir, "db_size": size, "frozen": true,
            "port": p.port, "version": store::VERSION, "minibar": pill::mode(), "notch_side": pill::side(), "notch_behavior": pill::behavior(),
            "notch_opacity": pill::opacity(), "window_maximized": maximized, "install": install::info()})
 }
@@ -222,7 +222,7 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
                 a
             } else {
                 if !install::install_exe().exists() {
-                    return Ok(error(400, "RamCapper is not installed."));
+                    return Ok(error(400, "RigWarden is not installed."));
                 }
                 let mut a = vec!["--uninstall".to_string(), "--silent".to_string()];
                 if flag("purge") {
@@ -294,7 +294,7 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
         // the window is about to close: tell the user the app is still running
         "/api/closing" => {
             *lock(&window::UI_SEEN) = 0.0;
-            tray::balloon("RamCapper is still running", "Monitoring and limits stay active. Click the tray icon to reopen, or right-click to quit.");
+            tray::balloon("RigWarden is still running", "Monitoring and limits stay active. Click the tray icon to reopen, or right-click to quit.");
             let closed = !window::find().is_empty();
             if closed {
                 // after this answer has been delivered
@@ -346,7 +346,7 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
         }
         "/api/relocate" => {
             if paths().data_source == "arg" || paths().data_source == "env" {
-                return Ok(error(400, "The data folder is fixed by the --data option or RAMCAPPER_DATA variable this copy was started with"));
+                return Ok(error(400, "The data folder is fixed by the --data option or RIGWARDEN_DATA variable this copy was started with"));
             }
             let target = if flag("reset") { paths().app_dir.to_string_lossy().into_owned() } else { text("path").trim().to_string() };
             if target.is_empty() {
@@ -439,7 +439,7 @@ fn handle(mut request: Request) {
     let url = request.url().to_string();
     let change = *request.method() == Method::Post;
     let mut after: After = None;
-    let reply = if !allowed(&header(&request, "Host"), port, change, &header(&request, "X-RamCapper")) {
+    let reply = if !allowed(&header(&request, "Host"), port, change, &header(&request, "X-RigWarden")) {
         error(403, if change { "forbidden" } else { "bad host" })
     } else if change {
         let mut raw = Vec::new();

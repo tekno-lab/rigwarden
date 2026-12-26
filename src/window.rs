@@ -49,9 +49,9 @@ fn browser_windows() -> Vec<(HWND, u32, String)> {
     out
 }
 
-/// "RamCapper" or "... · RamCapper" (a normal browser tab has a " - Edge" suffix, so it does not match).
+/// "RigWarden" or "... · RigWarden" (a normal browser tab has a " - Edge" suffix, so it does not match).
 fn ours(title: &str) -> bool {
-    title == "RamCapper" || title.ends_with("\u{b7} RamCapper")
+    title == "RigWarden" || title.ends_with("\u{b7} RigWarden")
 }
 
 /// The browser processes that own a dashboard window, and whether that browser also shows other windows.

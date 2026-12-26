@@ -1,8 +1,8 @@
 [package]
-name = "ramcapper"
+name = "rigwarden"
 version = "2.0.0"
 edition = "2021"
-description = "RamCapper - RAM monitor and limiter"
+description = "RigWarden - PC monitor, limiter and health check"
 license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 

@@ -343,7 +343,7 @@ fn on_desktop() -> bool {
     if !fg.is_null() && ["Progman", "WorkerW"].contains(&window::class_name(fg).as_str()) {
         return true;
     }
-    let shell = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "RamCapperMiniBar", "RamCapperTray", "NotifyIconOverflowWindow",
+    let shell = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "RigWardenMiniBar", "RigWardenTray", "NotifyIconOverflowWindow",
         "TopLevelWindowForOverflowXamlIsland", "XamlExplorerHostIslandWindow"];
     let mut found = false;
     window::each_window(|h| unsafe {
@@ -693,7 +693,7 @@ fn menu(hwnd: HWND) {
         let mut pt = POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
         let menu = CreatePopupMenu();
-        for (flags, id, text) in [(0, 1, "Open RamCapper"), (0, 2, "Optimize now"), (0, 3, "Turn off notch"), (MF_SEPARATOR, 0, ""), (0, 4, "Quit RamCapper")] {
+        for (flags, id, text) in [(0, 1, "Open RigWarden"), (0, 2, "Optimize now"), (0, 3, "Turn off notch"), (MF_SEPARATOR, 0, ""), (0, 4, "Quit RigWarden")] {
             let t = win::wide(text);
             AppendMenuW(menu, flags, id, if flags == MF_SEPARATOR { null() } else { t.as_ptr() });
         }
@@ -757,8 +757,8 @@ pub fn run() {
         };
         let notch = Notch::new(scale);
         NOTCH.with(|n| *n.borrow_mut() = Some(notch));
-        let class = win::wide("RamCapperMiniBar");
-        let title = win::wide("RamCapper mini bar");
+        let class = win::wide("RigWardenMiniBar");
+        let title = win::wide("RigWarden mini bar");
         let instance = GetModuleHandleW(null());
         let mut wc: WNDCLASSW = std::mem::zeroed();
         wc.lpfnWndProc = Some(wndproc);

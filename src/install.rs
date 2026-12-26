@@ -1,4 +1,4 @@
-//! RamCapper.exe stays fully portable. It can also install itself: copy itself to Program Files, add Start menu / desktop
+//! RigWarden.exe stays fully portable. It can also install itself: copy itself to Program Files, add Start menu / desktop
 //! shortcuts, an "Apps & features" uninstall entry and (optionally) start with Windows.
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -10,15 +10,15 @@ use windows_sys::core::GUID;
 use windows_sys::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_SET_VALUE};
 
-use crate::store::{self, install_dir, paths, same_path};
+use crate::store::{self, install_dir, paths, same_path, OLD_NAME};
 use crate::win;
 
-const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RamCapper";
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RigWarden";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const PROGRAMS: &str = r"Microsoft\Windows\Start Menu\Programs";
 
 pub fn install_exe() -> PathBuf {
-    install_dir().join("RamCapper.exe")
+    install_dir().join("RigWarden.exe")
 }
 
 pub fn is_installed_copy() -> bool {
@@ -38,7 +38,7 @@ pub fn shortcut_path(place: &str) -> PathBuf {
             profile.join(r"OneDrive\Desktop")
         }
     };
-    base.join("RamCapper.lnk")
+    base.join("RigWarden.lnk")
 }
 
 pub fn shortcut_state() -> Value {
@@ -98,7 +98,7 @@ fn make_link(path: &Path, target: &Path, workdir: &Path, icon: &Path, args: &str
             check(method::<SetText>(link, 20)(link, w(target).as_ptr()))?; // SetPath
             check(method::<SetText>(link, 9)(link, w(workdir).as_ptr()))?; // SetWorkingDirectory
             check(method::<SetText>(link, 11)(link, win::wide(args).as_ptr()))?; // SetArguments
-            check(method::<SetText>(link, 7)(link, win::wide("RamCapper - RAM monitor and limiter").as_ptr()))?; // SetDescription
+            check(method::<SetText>(link, 7)(link, win::wide("RigWarden - PC monitor, limiter and health check").as_ptr()))?; // SetDescription
             check(method::<SetIcon>(link, 17)(link, w(icon).as_ptr(), 0))?; // SetIconLocation
             check(method::<Query>(link, 0)(link, &persist_file, &mut file))?; // QueryInterface(IPersistFile)
             check(method::<Save>(file, 6)(file, w(path).as_ptr(), 1))
@@ -116,23 +116,24 @@ fn make_link(path: &Path, target: &Path, workdir: &Path, icon: &Path, args: &str
 }
 
 // ---------------------------------------------------------------- start with Windows
-pub fn run_value() -> Option<String> {
-    win::Key::read(HKEY_CURRENT_USER, RUN_KEY)?.value("RamCapper").map(|v| v.text())
+/// The Run entry older RamCapper versions used to start with Windows.
+fn run_value() -> Option<String> {
+    win::Key::read(HKEY_CURRENT_USER, RUN_KEY)?.value(OLD_NAME).map(|v| v.text())
 }
 
 pub fn startup_link() -> PathBuf {
-    PathBuf::from(win::env("APPDATA")).join(PROGRAMS).join(r"Startup\RamCapper.lnk")
+    PathBuf::from(win::env("APPDATA")).join(PROGRAMS).join(r"Startup\RigWarden.lnk")
 }
 
 fn startup_enabled() -> bool {
-    startup_link().exists() || run_value().is_some()
+    startup_link().exists()
 }
 
-/// Start RamCapper (hidden, in the tray) at sign-in: a shortcut in the Startup folder.
-/// (Older versions used a Run registry entry; that is removed here.)
+/// Start RigWarden (hidden, in the tray) at sign-in: a shortcut in the Startup folder.
+/// (RamCapper's old Run registry entry is removed here.)
 pub fn set_startup(on: bool, exe: Option<&Path>) -> Result<(), String> {
     if let Some(k) = win::Key::open(HKEY_CURRENT_USER, RUN_KEY, KEY_SET_VALUE) {
-        k.delete_value("RamCapper");
+        k.delete_value(OLD_NAME);
     }
     if !on {
         let _ = std::fs::remove_file(startup_link());
@@ -150,14 +151,14 @@ pub fn info() -> Value {
 // ---------------------------------------------------------------- install / uninstall
 fn link_places() -> [PathBuf; 4] {
     [
-        PathBuf::from(win::env_or("ProgramData", r"C:\ProgramData")).join(PROGRAMS).join("RamCapper.lnk"), // start menu, everyone
+        PathBuf::from(win::env_or("ProgramData", r"C:\ProgramData")).join(PROGRAMS).join("RigWarden.lnk"), // start menu, everyone
         shortcut_path("start"),
         shortcut_path("desktop"),
-        PathBuf::from(win::env_or("PUBLIC", r"C:\Users\Public")).join(r"Desktop\RamCapper.lnk"),
+        PathBuf::from(win::env_or("PUBLIC", r"C:\Users\Public")).join(r"Desktop\RigWarden.lnk"),
     ]
 }
 
-/// Ask a running RamCapper to quit and wait until its port is free (so its exe can be replaced / removed).
+/// Ask a running RigWarden to quit and wait until its port is free (so its exe can be replaced / removed).
 fn wait_instance_gone() {
     let end = Instant::now() + Duration::from_secs(20);
     let mut asked = false;
@@ -184,27 +185,20 @@ fn do_install(desktop: bool, startup: bool) -> Result<(), String> {
             }
         }
     }
-    // the installed copy keeps its data in %APPDATA%\RamCapper (Program Files is read-only for normal users): bring the history along
-    let dest = PathBuf::from(win::env_or("APPDATA", &dir.to_string_lossy())).join("RamCapper");
-    std::fs::create_dir_all(&dest).map_err(io)?;
+    // the installed copy keeps its data in %APPDATA%\RigWarden (Program Files is read-only for normal users): bring the history along
+    let appdata = PathBuf::from(win::env_or("APPDATA", &dir.to_string_lossy()));
+    let dest = appdata.join("RigWarden");
     if !same_path(&paths().data_dir, &dest) {
-        let mut copied_db = false;
-        for name in ["history.db", "config.json", "history.db-wal", "history.db-shm"] {
-            let (from, to) = (paths().data_dir.join(name), dest.join(name));
-            let wanted = name == "history.db" || name == "config.json" || copied_db;
-            if wanted && from.exists() && !to.exists() {
-                std::fs::copy(&from, &to).map_err(io)?;
-                copied_db |= name == "history.db";
-            }
-        }
+        store::copy_data(&paths().data_dir, &dest).map_err(io)?;
     }
+    store::import_data(&appdata.join(OLD_NAME), &dest).map_err(io)?; // --install straight from the download
     let size = (std::fs::metadata(&target).map_err(io)?.len() / 1024).max(1) as u32;
     let exe = target.to_string_lossy().into_owned();
     // machine-wide when elevated, else just this user
     let key = win::Key::create(HKEY_LOCAL_MACHINE, UNINSTALL_KEY).or_else(|_| win::Key::create(HKEY_CURRENT_USER, UNINSTALL_KEY)).map_err(io)?;
-    for (name, value) in [("DisplayName", "RamCapper".to_string()), ("DisplayVersion", store::VERSION.to_string()), ("Publisher", "tekno-lab".to_string()),
+    for (name, value) in [("DisplayName", "RigWarden".to_string()), ("DisplayVersion", store::VERSION.to_string()), ("Publisher", "tekno-lab".to_string()),
         ("InstallLocation", dir.to_string_lossy().into_owned()), ("DisplayIcon", exe.clone()), ("UninstallString", format!("\"{exe}\" --uninstall")),
-        ("URLInfoAbout", "https://github.com/tekno-lab/ramcapper".to_string())]
+        ("URLInfoAbout", "https://github.com/rigwarden/rigwarden".to_string())]
     {
         key.set_string(name, &value);
     }
@@ -224,7 +218,30 @@ fn do_install(desktop: bool, startup: bool) -> Result<(), String> {
     } else {
         let _ = std::fs::remove_file(desktop_user);
     }
-    set_startup(startup, Some(&target))
+    let startup = startup || old_startup_link().exists() || run_value().is_some(); // keep "start with Windows" on
+    set_startup(startup, Some(&target))?;
+    remove_old_install(); // last, so a failure above leaves RamCapper usable
+    Ok(())
+}
+
+fn old_startup_link() -> PathBuf {
+    startup_link().with_file_name(format!("{OLD_NAME}.lnk"))
+}
+
+/// RamCapper's program folder, shortcuts and "Apps & features" entry. Its data folder is left as a backup.
+fn remove_old_install() {
+    let link = format!("{OLD_NAME}.lnk");
+    for new in link_places() {
+        let _ = std::fs::remove_file(new.with_file_name(&link));
+    }
+    let _ = std::fs::remove_file(old_startup_link());
+    let key = format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{OLD_NAME}");
+    win::delete_key(HKEY_LOCAL_MACHINE, &key);
+    win::delete_key(HKEY_CURRENT_USER, &key);
+    let old = install_dir().with_file_name(OLD_NAME);
+    if old.join(format!("{OLD_NAME}.exe")).exists() {
+        let _ = std::fs::remove_dir_all(old);
+    }
 }
 
 fn do_uninstall(purge: bool) {
@@ -238,11 +255,11 @@ fn do_uninstall(purge: bool) {
     if purge {
         let appdata = win::env("APPDATA");
         if !appdata.is_empty() {
-            let _ = std::fs::remove_dir_all(Path::new(&appdata).join("RamCapper"));
+            let _ = std::fs::remove_dir_all(Path::new(&appdata).join("RigWarden"));
         }
     }
     let dir = install_dir();
-    let ours = dir.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("ramcapper"));
+    let ours = dir.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("rigwarden"));
     if ours && dir.is_dir() {
         // the running exe cannot delete itself: a detached helper removes the folder a few seconds after we exit
         // (one raw command line, so cmd.exe sees the quotes around the path unchanged)
@@ -273,10 +290,10 @@ fn explorer(path: &Path) {
 pub fn command_line() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |f: &str| args.iter().any(|a| a == f);
-    let test = !win::env("RAMCAPPER_INSTALL_DIR").is_empty();
+    let test = !win::env("RIGWARDEN_INSTALL_DIR").is_empty();
     if !win::is_admin() && !test {
         if !win::shell_execute("runas", &paths().exe.to_string_lossy(), &win::list2cmdline(&args), 1) {
-            win::message_box("Administrator permission is needed to install or remove RamCapper in Program Files.", "RamCapper", 0x30);
+            win::message_box("Administrator permission is needed to install or remove RigWarden in Program Files.", "RigWarden", 0x30);
         }
         return;
     }
@@ -286,22 +303,22 @@ pub fn command_line() {
     if has("--uninstall") {
         let mut purge = has("--purge");
         if !silent {
-            if !ask("Remove RamCapper from this PC?", "Uninstall RamCapper") {
+            if !ask("Remove RigWarden from this PC?", "Uninstall RigWarden") {
                 return;
             }
-            purge = ask("Also delete your history and settings?\n\n(Choose No to keep them in case you reinstall.)", "Uninstall RamCapper");
+            purge = ask("Also delete your history and settings?\n\n(Choose No to keep them in case you reinstall.)", "Uninstall RigWarden");
         }
         do_uninstall(purge);
         if !silent {
-            win::message_box("RamCapper was uninstalled.", "RamCapper", 0x40);
+            win::message_box("RigWarden was uninstalled.", "RigWarden", 0x40);
         }
         return;
     }
-    if !silent && !ask(&format!("Install RamCapper to\n{}?", install_dir().display()), "Install RamCapper") {
+    if !silent && !ask(&format!("Install RigWarden to\n{}?", install_dir().display()), "Install RigWarden") {
         return;
     }
     if let Err(e) = do_install(!has("--no-desktop"), has("--startup")) {
-        win::message_box(&format!("Could not install RamCapper:\n{e}"), "RamCapper", 0x10);
+        win::message_box(&format!("Could not install RigWarden:\n{e}"), "RigWarden", 0x10);
         if let Some(src) = from.filter(|p| p.exists()) {
             if !has("--no-launch") {
                 explorer(&src); // bring the portable copy back

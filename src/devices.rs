@@ -239,7 +239,7 @@ fn http_get(url: &str, timeout: Duration, max: usize) -> Option<String> {
     let mut s = TcpStream::connect_timeout(&addr, timeout).ok()?;
     s.set_read_timeout(Some(timeout)).ok()?;
     s.set_write_timeout(Some(timeout)).ok()?;
-    write!(s, "GET {path} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: RamCapper\r\nConnection: close\r\n\r\n").ok()?;
+    write!(s, "GET {path} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: RigWarden\r\nConnection: close\r\n\r\n").ok()?;
     let mut data = Vec::new();
     let mut chunk = [0u8; 4096];
     let end = Instant::now() + timeout;

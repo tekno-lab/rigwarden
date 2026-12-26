@@ -1,4 +1,4 @@
-//! Talking to a RamCapper that is already running on our port, and the single-instance lock.
+//! Talking to a RigWarden that is already running on our port, and the single-instance lock.
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
@@ -16,7 +16,7 @@ fn request(method: &str, path: &str) -> Option<String> {
     let mut s = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_secs(1)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
     let body = if method == "POST" { "{}" } else { "" };
-    write!(s, "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-RamCapper: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).ok()?;
+    write!(s, "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-RigWarden: 1\r\nX-RamCapper: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).ok()?;
     let mut answer = Vec::new();
     let _ = s.read_to_end(&mut answer);
     let text = String::from_utf8_lossy(&answer);
@@ -32,7 +32,8 @@ pub fn ask(path: &str) -> bool {
     request("POST", path).is_some()
 }
 
-/// Named mutex (the same name the Python version uses): None when another RamCapper, even an elevated one, owns it.
+/// Named mutex: None when another copy, even an elevated one, owns it. It keeps the RamCapper name on purpose,
+/// so the old program and this one can never run side by side.
 /// The handle must stay open for as long as we run.
 pub fn lock() -> Option<HANDLE> {
     let name = win::wide(&format!("RamCapper-single-instance-{}", paths().port));

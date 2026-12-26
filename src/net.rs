@@ -381,10 +381,12 @@ fn exe_paths(name: &str) -> Vec<String> {
 }
 
 fn remove_rule(id: &str) -> Result<(), String> {
-    let n = quote(&format!("RamCapper-{id}"));
+    let n = quote(&format!("RigWarden-{id}"));
+    let old = quote(&format!("{}-{id}", store::OLD_NAME));
+    let firewall = [&format!("RigWarden-{id}"), &format!("{}-{id}", store::OLD_NAME)].map(|name| format!("{},{}", quote(name), quote(&format!("{name}-*")))).join(",");
     ps(&format!(
-        "Get-NetQosPolicy -PolicyStore ActiveStore -Name {n} -ErrorAction SilentlyContinue | Remove-NetQosPolicy -PolicyStore ActiveStore -Confirm:$false; \
-         Get-NetFirewallRule -Name {n} -ErrorAction SilentlyContinue | Remove-NetFirewallRule"
+        "foreach ($n in {n},{old}) {{ Get-NetQosPolicy -PolicyStore ActiveStore -Name $n -ErrorAction SilentlyContinue | Remove-NetQosPolicy -PolicyStore ActiveStore -Confirm:$false }}; \
+         Get-NetFirewallRule -Name {firewall} -ErrorAction SilentlyContinue | Remove-NetFirewallRule"
     ))
     .map(|_| ())
 }
@@ -403,7 +405,7 @@ fn apply_rule(rule: &mut Value) -> Result<(), String> {
         let bps = rule["kbps"].as_u64().unwrap_or(1000) * 1000;
         ps(&format!(
             "New-NetQosPolicy -Name {} -AppPathNameMatchCondition {} -ThrottleRateActionBitsPerSecond {bps} -PolicyStore ActiveStore | Out-Null",
-            quote(&format!("RamCapper-{id}")),
+            quote(&format!("RigWarden-{id}")),
             quote(&name)
         ))?;
         return Ok(());
@@ -413,14 +415,14 @@ fn apply_rule(rule: &mut Value) -> Result<(), String> {
     if paths.is_empty() && !saved.is_empty() {
         paths.push(saved);
     }
-    let Some(first) = paths.first().cloned() else { return Err("Start the app once so RamCapper can find its program file".into()) };
+    let Some(first) = paths.first().cloned() else { return Err("Start the app once so RigWarden can find its program file".into()) };
     rule["path"] = json!(first);
     for (i, p) in paths.iter().enumerate() {
         let suffix = if i == 0 { String::new() } else { format!("-{i}") };
         ps(&format!(
             "New-NetFirewallRule -Name {} -DisplayName {} -Program {} -Direction Outbound -Action Block | Out-Null",
-            quote(&format!("RamCapper-{id}{suffix}")),
-            quote(&format!("RamCapper block {name}")),
+            quote(&format!("RigWarden-{id}{suffix}")),
+            quote(&format!("RigWarden block {name}")),
             quote(p)
         ))?;
     }
@@ -503,7 +505,7 @@ pub fn change_rule(body: &Value) -> Result<Option<Vec<Value>>, String> {
     Ok(Some(rules))
 }
 
-/// QoS policies live in the ActiveStore and vanish at reboot; put enabled ones back when RamCapper starts.
+/// QoS policies live in the ActiveStore and vanish at reboot; put enabled ones back when RigWarden starts.
 pub fn reapply_rules() {
     let _one = lock(&RULES);
     for mut r in rule_list() {

@@ -78,7 +78,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let mut pt = POINT { x: 0, y: 0 };
                 GetCursorPos(&mut pt);
                 let menu = CreatePopupMenu();
-                let (open, quit) = (win::wide("Open RamCapper"), win::wide("Quit RamCapper"));
+                let (open, quit) = (win::wide("Open RigWarden"), win::wide("Quit RigWarden"));
                 AppendMenuW(menu, 0, 1, open.as_ptr());
                 AppendMenuW(menu, MF_SEPARATOR, 0, null());
                 AppendMenuW(menu, 0, 2, quit.as_ptr());
@@ -115,8 +115,8 @@ pub fn run(first_balloon: bool) {
     unsafe {
         let created = win::wide("TaskbarCreated");
         TASKBAR_CREATED.store(RegisterWindowMessageW(created.as_ptr()), Relaxed);
-        let class = win::wide("RamCapperTray");
-        let title = win::wide("RamCapper");
+        let class = win::wide("RigWardenTray");
+        let title = win::wide("RigWarden");
         let instance = GetModuleHandleW(null());
         let mut wc: WNDCLASSW = std::mem::zeroed();
         wc.lpfnWndProc = Some(wndproc);
@@ -130,13 +130,13 @@ pub fn run(first_balloon: bool) {
         nid.uID = 1;
         nid.uCallbackMessage = WM_TRAY;
         nid.hIcon = icon_handle();
-        copy(&mut nid.szTip, &format!("RamCapper {} - running (click to open)", store::VERSION));
+        copy(&mut nid.szTip, &format!("RigWarden {} - running (click to open)", store::VERSION));
         *lock(&ICON) = Some(Icon(nid));
         if !add() {
             eprintln!("tray icon could not be added");
         }
         if first_balloon {
-            balloon("RamCapper is running", "It keeps working in the background. Use this tray icon to open it or quit.");
+            balloon("RigWarden is running", "It keeps working in the background. Use this tray icon to open it or quit.");
         }
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

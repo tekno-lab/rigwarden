@@ -76,7 +76,7 @@ fn set_pointer(path: &Path) -> Result<(), String> {
     Err("could not save the data folder setting".into())
 }
 
-/// Copy history + config into `path` (never overwriting data already there) and point RamCapper at it.
+/// Copy history + config into `path` (never overwriting data already there) and point RigWarden at it.
 pub fn relocate(path: &str) -> Result<(String, Vec<String>), String> {
     let dest = store::absolute(Path::new(&win::expand(path)));
     if store::same_path(&dest, &paths().data_dir) {
@@ -84,7 +84,7 @@ pub fn relocate(path: &str) -> Result<(String, Vec<String>), String> {
     }
     let io = |e: std::io::Error| e.to_string();
     std::fs::create_dir_all(&dest).map_err(io)?;
-    let probe = dest.join(".ramcapper_write_test");
+    let probe = dest.join(".rigwarden_write_test");
     std::fs::write(&probe, "x").map_err(io)?;
     std::fs::remove_file(&probe).map_err(io)?;
     let mut note = Vec::new();

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RamCapper</title>
+<title>RigWarden</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body data-page="index" data-title="Memory">
 <script src="/app.js"></script>
 <main class="main">
-  <div class="banner hide row" id="inst-banner" style="margin-bottom:18px"><span class="grow"><b>Install RamCapper?</b> You're running the portable version. Install it to Program Files for a Start menu entry, auto-start and an uninstaller – the portable file keeps working.</span><a class="btn sm primary" href="/settings.html">Install…</a><button class="btn sm" id="inst-no">Not now</button></div>
+  <div class="banner hide row" id="inst-banner" style="margin-bottom:18px"><span class="grow"><b>Install RigWarden?</b> You're running the portable version. Install it to Program Files for a Start menu entry, auto-start and an uninstaller – the portable file keeps working.</span><a class="btn sm primary" href="/settings.html">Install…</a><button class="btn sm" id="inst-no">Not now</button></div>
   <header class="phead">
     <div class="grow"><h1>Memory</h1><p>What is using your RAM right now, and what used it over time.</p></div>
     <div class="pact">
@@ -77,7 +77,7 @@ function renderGauge(s){
   $('#s-used').textContent=fmtB(s.used);$('#s-avail').textContent=fmtB(s.avail);
   $('#s-commit').textContent=fmtB(s.commit_used)+' / '+fmtB(s.commit_limit);
 }
-const uiBadge=a=>a.ui?`<span class="badge ours" title="${a.ui_shared?`${a.ui} process(es) here draw RamCapper's own window – this browser is shared with your other windows`:`${a.ui} process(es) here are RamCapper's own window (kept safe from Kill)`}">${a.ui_shared?'hosts RamCapper window':'RamCapper window'}</span>`:'';
+const uiBadge=a=>a.ui?`<span class="badge ours" title="${a.ui_shared?`${a.ui} process(es) here draw RigWarden's own window – this browser is shared with your other windows`:`${a.ui} process(es) here are RigWarden's own window (kept safe from Kill)`}">${a.ui_shared?'hosts RigWarden window':'RigWarden window'}</span>`:'';
 let appMax=1;
 const appsDT=DataTable($('#apps-t'),{key:'apps',sort:'mem',dir:-1,empty:'No matching apps',cols:[
   {id:'app',label:'App',fixed:true,val:r=>r.name,first:'asc',render:a=>`<div class="name" data-open="${esc(a.name)}"><i class="dot" style="background:${colorOf(a.name)}"></i>${icon(a.name)}<b>${esc(a.name)}</b><span class="sub">${a.procs>1?a.procs+' procs':''}</span>${uiBadge(a)}</div>`},
@@ -103,7 +103,7 @@ function renderDrawer(det){
   $('#d-name').textContent=S.open;
   $('#d-sub').textContent=a?`${fmtB(a.rss)} working set · ${fmtB(a.private)} private · ${a.procs} process${a.procs>1?'es':''}`:'not running';
   if(det){
-    $('#d-procs').innerHTML=det.procs.map(p=>`<tr><td>${p.pid}${p.capped?' <span class="pill">capped</span>':''}${p.ui?` <span class="badge ours" title="${p.ui==='shared'?'This browser process draws RamCapper\'s own window (and also your other browser windows)':'Part of the browser that draws RamCapper\'s own window'}">RamCapper window</span>`:''}<div class="cmd" title="${esc(p.cmd)}">${esc(p.cmd)}</div></td><td class="r">${fmtB(p.rss)}</td><td class="r">${fmtB(p.private)}</td>
+    $('#d-procs').innerHTML=det.procs.map(p=>`<tr><td>${p.pid}${p.capped?' <span class="pill">capped</span>':''}${p.ui?` <span class="badge ours" title="${p.ui==='shared'?'This browser process draws RigWarden\'s own window (and also your other browser windows)':'Part of the browser that draws RigWarden\'s own window'}">RigWarden window</span>`:''}<div class="cmd" title="${esc(p.cmd)}">${esc(p.cmd)}</div></td><td class="r">${fmtB(p.rss)}</td><td class="r">${fmtB(p.private)}</td>
       <td class="r"><button class="btn sm" data-tp="${p.pid}">Trim</button> ${det.protected?'':`<button class="btn sm danger" data-kp="${p.pid}" data-ui="${p.ui?1:0}">End</button>`}</td></tr>`).join('');
     $('#d-kill').classList.toggle('hide',det.protected);
   }
@@ -127,7 +127,7 @@ document.body.addEventListener('click',async e=>{
   const t=e.target.closest('[data-open],[data-trim],[data-limit],[data-tp],[data-kp],[data-kill]');if(!t)return;
   const d=t.dataset;
   if(d.kill!==undefined){
-    const note=d.ui==='2'?`\n\nHeads-up: this browser also draws RamCapper's own window, so the dashboard will close too. RamCapper keeps running in the tray – reopen the window from the tray icon.`:d.ui==='1'?`\n\nRamCapper's own window (a separate ${d.kill} part of it) is left alone.`:'';
+    const note=d.ui==='2'?`\n\nHeads-up: this browser also draws RigWarden's own window, so the dashboard will close too. RigWarden keeps running in the tray – reopen the window from the tray icon.`:d.ui==='1'?`\n\nRigWarden's own window (a separate ${d.kill} part of it) is left alone.`:'';
     if(!confirm(`Kill ${d.kill}?\n\nThis ends all ${d.procs} process(es) of this app immediately. Unsaved work in it will be lost.${note}`))return;
     try{const r=await api('/api/kill',{name:d.kill});toast(`${d.kill}: ended ${r.killed} process(es)`)}catch(x){toast('Could not kill: '+x.message)}
     loadNow();return}
@@ -135,7 +135,7 @@ document.body.addEventListener('click',async e=>{
   else if(d.trim!==undefined){const r=await api('/api/trim',{name:d.trim});toast(`${d.trim}: freed ~${fmtB(r.freed)}${r.failed?` (${r.failed} not accessible)`:''}`);loadNow()}
   else if(d.limit!==undefined){location.href='/limiter.html?app='+encodeURIComponent(d.limit)}
   else if(d.tp){const r=await api('/api/trim',{pid:+d.tp});toast(r.ok?'Trimmed':'Not accessible');loadNow()}
-  else if(d.kp){if(confirm('End process '+d.kp+'? Unsaved work in it will be lost.'+(d.ui==='1'?"\n\nThis process belongs to the browser that draws RamCapper's own window – ending it may close the dashboard.":''))){await api('/api/kill',{pid:+d.kp});loadNow()}}
+  else if(d.kp){if(confirm('End process '+d.kp+'? Unsaved work in it will be lost.'+(d.ui==='1'?"\n\nThis process belongs to the browser that draws RigWarden's own window – ending it may close the dashboard.":''))){await api('/api/kill',{pid:+d.kp});loadNow()}}
 });
 $('#d-close').onclick=()=>{S.open=null;$('#drawer').classList.remove('open')};
 $('#d-trim').onclick=async()=>{const r=await api('/api/trim',{name:S.open});toast(`Freed ~${fmtB(r.freed)}`);loadNow()};

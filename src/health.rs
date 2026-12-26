@@ -203,7 +203,7 @@ fn parse_nvidia(text: &str) -> HashMap<String, Value> {
 }
 
 fn battery_report() -> Value {
-    let path = std::env::temp_dir().join(format!("ramcapper-battery-{}.xml", std::process::id()));
+    let path = std::env::temp_dir().join(format!("rigwarden-battery-{}.xml", std::process::id()));
     let mut c = win::command("powercfg", &["/batteryreport", "/xml", "/output"]);
     c.arg(&path);
     let report = win::run(c, Duration::from_secs(60))
@@ -510,7 +510,7 @@ pub fn gpu_report(body: &Value) {
 /// About 0.1 s of work with a result that must always be the same.
 fn work() -> [u8; 32] {
     let mut out = [0u8; 32];
-    let (password, salt) = (b"ramcapper", b"health");
+    let (password, salt) = (b"rigwarden", b"health");
     unsafe {
         BCryptDeriveKeyPBKDF2(BCRYPT_HMAC_SHA256_ALG_HANDLE, password.as_ptr(), password.len() as u32, salt.as_ptr(), salt.len() as u32, 200_000, out.as_mut_ptr(), 32, 0)
     };

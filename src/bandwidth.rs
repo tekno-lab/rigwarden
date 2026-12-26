@@ -10,7 +10,7 @@ use windows_sys::Win32::System::Diagnostics::Etw::*;
 use crate::store::lock;
 use crate::{procs, win};
 
-const NAME: &str = "RamCapperNet";
+const NAME: &str = "RigWardenNet";
 const PROVIDER: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x7DD42A49_5329_4832_8DFD_43D979153A88);
 const SEND: [u16; 4] = [10, 26, 42, 58];
 const RECV: [u16; 4] = [11, 27, 43, 59];

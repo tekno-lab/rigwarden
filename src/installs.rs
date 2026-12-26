@@ -349,7 +349,7 @@ fn leftovers(row: i64, entry: &Program) {
 
 /// Does a folder name look like it belongs to this program? (all arguments normalised)
 fn matches_folder(folder: &str, name: &str, publisher: &str) -> bool {
-    folder != "ramcapper"
+    folder != "rigwarden"
         && folder.len() >= 5
         && name.len() >= 5
         && (folder == name
@@ -619,13 +619,13 @@ pub fn icon(id: &str) -> Option<Vec<u8>> {
     png
 }
 
-/// Open a folder in Explorer, but only one that belongs to what RamCapper tracks.
+/// Open a folder in Explorer, but only one that belongs to what RigWarden tracks.
 pub fn open_path(path: &str) -> Result<(), String> {
     let p = store::absolute(Path::new(path));
     let mut allowed = roots();
     allowed.extend(lock(&INST).programs.values().map(|e| e.location.clone()).filter(|l| Path::new(l).is_absolute()));
     if path.is_empty() || !p.is_dir() || !allowed.iter().any(|a| storage::within(&p, Path::new(a))) {
-        return Err("That folder is not one RamCapper tracks.".into());
+        return Err("That folder is not one RigWarden tracks.".into());
     }
     let mut c = std::process::Command::new("explorer");
     c.arg(p);
@@ -646,7 +646,7 @@ mod tests {
     #[test]
     fn leftover_folder_matching() {
         assert!(matches_folder("discord", "discord", "") && matches_folder("mozillafirefox", "firefox", ""));
-        assert!(!matches_folder("ramcapper", "ramcapper", "") && !matches_folder("code", "code", "") && !matches_folder("adobe", "photoshop", "adobe"));
+        assert!(!matches_folder("rigwarden", "rigwarden", "") && !matches_folder("code", "code", "") && !matches_folder("adobe", "photoshop", "adobe"));
     }
 
     #[test]

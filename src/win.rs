@@ -72,7 +72,7 @@ pub fn expand(s: &str) -> String {
 }
 
 pub fn exe_path() -> PathBuf {
-    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("RamCapper.exe"))
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("RigWarden.exe"))
 }
 
 pub struct Handle(pub HANDLE);

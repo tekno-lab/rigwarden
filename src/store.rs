@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use crate::win;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The name this program had before. Still needed to take over its data, install and running copy.
+pub const OLD_NAME: &str = "RamCapper";
 pub const MB: u64 = 1024 * 1024;
 pub const MODULES: [&str; 3] = ["network", "storage", "installs"];
 pub const ACTIONS: [&str; 4] = ["notify", "trim", "cap", "terminate"];
@@ -29,21 +31,45 @@ pub fn paths() -> &'static Paths {
         let exe = win::exe_path();
         let app_dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
         let (data_dir, data_source) = data_dir(&app_dir);
-        let port = win::env("RAMCAPPER_PORT").parse().unwrap_or(8765);
+        let port = win::env("RIGWARDEN_PORT").parse().unwrap_or(8765);
         Paths { db: data_dir.join("history.db"), cfg: data_dir.join("config.json"), exe, app_dir, data_dir, data_source, port }
     })
 }
 
-/// datadir.txt next to the exe, else in %APPDATA%\RamCapper.
-pub fn pointers(app_dir: &Path) -> [PathBuf; 2] {
+/// datadir.txt next to the exe, else in %APPDATA%\RigWarden, else the one RamCapper left behind.
+pub fn pointers(app_dir: &Path) -> [PathBuf; 3] {
     let appdata = PathBuf::from(win::env_or("APPDATA", &app_dir.to_string_lossy()));
-    [app_dir.join("datadir.txt"), appdata.join("RamCapper").join("datadir.txt")]
+    [app_dir.join("datadir.txt"), appdata.join("RigWarden").join("datadir.txt"), appdata.join(OLD_NAME).join("datadir.txt")]
+}
+
+/// Copy history and settings from one data folder to another, never overwriting. The originals stay.
+pub fn copy_data(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    let mut copied_db = false;
+    for name in ["history.db", "config.json", "history.db-wal", "history.db-shm"] {
+        let (source, target) = (from.join(name), to.join(name));
+        // the two side files only make sense next to the database they came with
+        let wanted = name == "history.db" || name == "config.json" || copied_db;
+        if wanted && source.exists() && !target.exists() {
+            std::fs::copy(&source, &target)?;
+            copied_db |= name == "history.db";
+        }
+    }
+    Ok(())
+}
+
+/// First run after the rename: bring RamCapper's data along. Does nothing once this folder has its own.
+pub fn import_data(from: &Path, to: &Path) -> std::io::Result<()> {
+    if to.join("history.db").exists() || to.join("config.json").exists() {
+        return Ok(());
+    }
+    copy_data(from, to)
 }
 
 pub fn install_dir() -> PathBuf {
-    match win::env("RAMCAPPER_INSTALL_DIR") {
+    match win::env("RIGWARDEN_INSTALL_DIR") {
         d if !d.is_empty() => PathBuf::from(d), // override for testing
-        _ => PathBuf::from(win::env_or("ProgramFiles", r"C:\Program Files")).join("RamCapper"),
+        _ => PathBuf::from(win::env_or("ProgramFiles", r"C:\Program Files")).join("RigWarden"),
     }
 }
 
@@ -57,9 +83,9 @@ pub fn absolute(p: &Path) -> PathBuf {
     std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
-/// Next to the program, unless that folder is not writable or this is the installed copy: then %APPDATA%\RamCapper.
+/// Next to the program, unless that folder is not writable or this is the installed copy: then %APPDATA%\RigWarden.
 fn default_dir(app_dir: &Path) -> PathBuf {
-    let appdata = PathBuf::from(win::env_or("APPDATA", &app_dir.to_string_lossy())).join("RamCapper");
+    let appdata = PathBuf::from(win::env_or("APPDATA", &app_dir.to_string_lossy())).join("RigWarden");
     if same_path(app_dir, &install_dir()) {
         return appdata;
     }
@@ -73,7 +99,7 @@ fn default_dir(app_dir: &Path) -> PathBuf {
     }
 }
 
-/// --data DIR > RAMCAPPER_DATA > datadir.txt > the program's folder.
+/// --data DIR > RIGWARDEN_DATA > datadir.txt > the program's folder.
 fn data_dir(app_dir: &Path) -> (PathBuf, &'static str) {
     let args: Vec<String> = std::env::args().collect();
     let mut arg = args.iter().find_map(|a| a.strip_prefix("--data=").map(str::to_string));
@@ -84,7 +110,7 @@ fn data_dir(app_dir: &Path) -> (PathBuf, &'static str) {
     let mut arg = arg.filter(|a| !a.is_empty());
     if arg.is_none() {
         source = "env";
-        arg = Some(win::env("RAMCAPPER_DATA")).filter(|a| !a.is_empty());
+        arg = Some(win::env("RIGWARDEN_DATA")).filter(|a| !a.is_empty());
     }
     if arg.is_none() {
         source = "setting";
@@ -281,6 +307,22 @@ pub fn log_event(kind: &str, app: &str, detail: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_data_is_imported_once_and_left_in_place() {
+        let base = std::env::temp_dir().join(format!("rw-import-{}", std::process::id()));
+        let (old, new) = (base.join("old"), base.join("new"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("history.db"), "history").unwrap();
+        std::fs::write(old.join("config.json"), "settings").unwrap();
+        import_data(&old, &new).unwrap();
+        assert_eq!(std::fs::read_to_string(new.join("config.json")).unwrap(), "settings");
+        assert!(old.join("history.db").exists());
+        std::fs::remove_file(new.join("config.json")).unwrap();
+        import_data(&old, &new).unwrap(); // it has its own history now: old settings must not come back
+        assert!(!new.join("config.json").exists());
+        let _ = std::fs::remove_dir_all(base);
+    }
 
     #[test]
     fn config_is_cleaned() {

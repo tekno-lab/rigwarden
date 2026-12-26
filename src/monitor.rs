@@ -72,7 +72,7 @@ pub struct State {
     last_persist: f64,
     last_prune: f64,
     last_cap_warn: f64,
-    /// RamCapper's dashboard is drawn by a browser, so some msedge.exe / chrome.exe processes are "ours":
+    /// RigWarden's dashboard is drawn by a browser, so some msedge.exe / chrome.exe processes are "ours":
     /// pid -> "shared" (that browser also shows your own windows) | "dedicated" | "child".
     pub ui_owned: HashMap<u32, &'static str>,
 }
@@ -226,7 +226,7 @@ fn apply_caps(rule: &Value, a: &App, wanted: &mut HashSet<u32>) {
         log_event("cap", name, &format!("Hard cap of {} MB applied to {new} process(es) (limit {} MB total)", per / MB, rule_i64(rule, "limit_mb")));
     } else if fail > 0 && win::now() - state().last_cap_warn > 300.0 {
         state().last_cap_warn = win::now();
-        log_event("info", name, &format!("Could not cap {fail} process(es) - access denied (try running RamCapper as administrator)"));
+        log_event("info", name, &format!("Could not cap {fail} process(es) - access denied (try running RigWarden as administrator)"));
     }
 }
 
@@ -497,7 +497,7 @@ struct SelfMeter {
 static SELF_METER: LazyLock<Mutex<SelfMeter>> = LazyLock::new(|| Mutex::new(SelfMeter { cpu: procs::SelfCpu::new() }));
 
 pub fn self_name() -> String {
-    store::paths().exe.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_else(|| "ramcapper.exe".into())
+    store::paths().exe.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_else(|| "rigwarden.exe".into())
 }
 
 fn self_usage() -> Value {

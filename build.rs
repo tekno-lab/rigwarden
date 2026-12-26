@@ -1,17 +1,17 @@
-// Gives RamCapper.exe its icon and the file-properties block (antivirus heuristics treat an anonymous exe more suspiciously).
+// Gives RigWarden.exe its icon and the file-properties block (antivirus heuristics treat an anonymous exe more suspiciously).
 fn main() {
-    println!("cargo:rerun-if-changed=assets/ramcapper.ico");
+    println!("cargo:rerun-if-changed=assets/rigwarden.ico");
     println!("cargo:rerun-if-changed=web");
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("assets/ramcapper.ico");
+    res.set_icon("assets/rigwarden.ico");
     for (key, value) in [
         ("CompanyName", "tekno-lab"),
-        ("FileDescription", "RamCapper - RAM monitor and limiter"),
-        ("InternalName", "RamCapper"),
+        ("FileDescription", "RigWarden - PC monitor, limiter and health check"),
+        ("InternalName", "RigWarden"),
         ("LegalCopyright", "PolyForm Noncommercial License 1.0.0"),
-        ("OriginalFilename", "RamCapper.exe"),
-        ("ProductName", "RamCapper"),
-        ("Comments", "https://github.com/tekno-lab/ramcapper"),
+        ("OriginalFilename", "RigWarden.exe"),
+        ("ProductName", "RigWarden"),
+        ("Comments", "https://github.com/rigwarden/rigwarden"),
     ] {
         res.set(key, value);
     }

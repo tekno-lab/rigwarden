@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RamCapper</title>
+<title>RigWarden</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -35,7 +35,7 @@
     </div>
     <div class="card">
       <h3>Network limits</h3>
-      <div class="sub"><b>Throttle</b> caps an app's <i>upload</i> speed (Windows QoS; re-applied by RamCapper each start). <b>Block</b> cuts its internet access with a firewall rule that stays until you remove it here. Windows can't limit download speed natively. Both need administrator rights.</div>
+      <div class="sub"><b>Throttle</b> caps an app's <i>upload</i> speed (Windows QoS; re-applied by RigWarden each start). <b>Block</b> cuts its internet access with a firewall rule that stays until you remove it here. Windows can't limit download speed natively. Both need administrator rights.</div>
       <div class="banner hide" id="nl-admin" style="margin:12px 0 0">Administrator rights are needed to create network limits. <a href="#" id="nl-elev">Restart as administrator</a></div>
       <table style="margin-top:8px"><thead><tr><th style="width:140px">Enforced</th><th>App</th><th>Mode</th><th>Rate</th><th>Status</th><th class="r"></th></tr></thead><tbody id="netrules"></tbody></table>
       <div class="form" style="grid-template-columns:1.4fr .9fr 1fr auto">
@@ -55,7 +55,7 @@
 <script>
 const rateFmt=b=>b>=MB?(b/MB).toFixed(2)+' MB/s':(b/1024).toFixed(0)+' KB/s';
 const fmtRate=k=>k>=1000?(k/1000).toFixed(k%1000?1:0)+' Mbps':k+' Kbps';
-const PROTECTED_UI=new Set(['system','registry','smss.exe','csrss.exe','wininit.exe','services.exe','lsass.exe','winlogon.exe','svchost.exe','dwm.exe','explorer.exe','fontdrvhost.exe','memory compression','system idle process','secure system','ramcapper.exe']);
+const PROTECTED_UI=new Set(['system','registry','smss.exe','csrss.exe','wininit.exe','services.exe','lsass.exe','winlogon.exe','svchost.exe','dwm.exe','explorer.exe','fontdrvhost.exe','memory compression','system idle process','secure system','rigwarden.exe']);
 const isProtected=n=>PROTECTED_UI.has((n||'').toLowerCase());
 S.net=null;
 function applyModules(changed){
@@ -121,8 +121,8 @@ const appDT=DataTable($('#app-t'),{key:'netapps',sort:'bw',dir:-1,empty:'No acti
   {id:'bw',label:'Bandwidth',w:'190px',tip:'Download + upload right now',val:a=>a.down+a.up,render:a=>S.bwOk?`<span class="rate ${a.down+a.up>10240?'hot':''}">${fmtBps(a.down+a.up)}</span><div class="bar"><i style="width:${Math.min(100,(a.down+a.up)/bwMax*100)}%;background:var(--accent)"></i></div>`:'<span class="sub">–</span>'},
   {id:'down',label:'↓ Down',th:'r',td:'r',val:a=>a.down,render:a=>S.bwOk?`<span class="rate">${fmtBps(a.down)}</span>`:'<span class="sub">–</span>'},
   {id:'up',label:'↑ Up',th:'r',td:'r',val:a=>a.up,render:a=>S.bwOk?`<span class="rate">${fmtBps(a.up)}</span>`:'<span class="sub">–</span>'},
-  {id:'rx',label:'Downloaded',menu:'Downloaded (session)',tip:'Since RamCapper started tracking',th:'r',td:'r',val:a=>a.rx,render:a=>S.bwOk?fmtB(a.rx):'<span class="sub">–</span>'},
-  {id:'tx',label:'Uploaded',menu:'Uploaded (session)',tip:'Since RamCapper started tracking',th:'r',td:'r',val:a=>a.tx,render:a=>S.bwOk?fmtB(a.tx):'<span class="sub">–</span>'},
+  {id:'rx',label:'Downloaded',menu:'Downloaded (session)',tip:'Since RigWarden started tracking',th:'r',td:'r',val:a=>a.rx,render:a=>S.bwOk?fmtB(a.rx):'<span class="sub">–</span>'},
+  {id:'tx',label:'Uploaded',menu:'Uploaded (session)',tip:'Since RigWarden started tracking',th:'r',td:'r',val:a=>a.tx,render:a=>S.bwOk?fmtB(a.tx):'<span class="sub">–</span>'},
   {id:'c',label:'Connections',th:'r',td:'r',val:a=>a.c,render:a=>a.c},
   {id:'hosts',label:'Remote hosts',th:'r',td:'r',off:true,val:a=>a.hosts,render:a=>a.hosts},
   {id:'limit',label:'Limit',render:a=>netRulesFor(a.n).map(r=>`<span class="pill ${r.enabled?'':'off'}">${r.mode==='block'?'blocked':'↑ '+fmtRate(r.kbps)}</span>`).join(' ')},

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RamCapper</title>
+<title>RigWarden</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <link rel="stylesheet" href="/app.css">
 <style>
@@ -28,7 +28,7 @@
     <div class="pact"><span class="sub" id="m-lbl">Off</span><label class="sw"><input type="checkbox" data-mod="installs"><s></s></label></div>
   </header>
 
-  <div class="card empty" id="off">Turn the switch on to start watching. RamCapper reads Windows' list of installed programs every few seconds, notices installers while they run, and records the folders, auto-start entries, services, scheduled tasks and shortcuts each install adds.</div>
+  <div class="card empty" id="off">Turn the switch on to start watching. RigWarden reads Windows' list of installed programs every few seconds, notices installers while they run, and records the folders, auto-start entries, services, scheduled tasks and shortcuts each install adds.</div>
   <div id="on" class="hide">
     <div class="banner hide" id="ins-now" style="margin-bottom:16px"></div>
     <div class="stats4">
@@ -95,7 +95,7 @@ function renderAll(){
   $('#s-del').textContent=d.log.filter(r=>r.kind==='uninstalled'&&r.ts>week).length;
   $('#s-mon').innerHTML=d.primed?`<span class="st on"><i></i>Watching · scan ${new Date(d.scanned*1000).toLocaleTimeString()}</span>`:'<span class="st"><i></i>Taking the first inventory…</span>';
   const b=$('#ins-now');
-  if(d.installing.length){b.classList.remove('hide');b.innerHTML='<b>An installer is running:</b> '+d.installing.map(esc).join(', ')+' – RamCapper is recording what it changes.'}else b.classList.add('hide');
+  if(d.installing.length){b.classList.remove('hide');b.innerHTML='<b>An installer is running:</b> '+d.installing.map(esc).join(', ')+' – RigWarden is recording what it changes.'}else b.classList.add('hide');
   LOGROWS=d.log;PROGS=d.programs;
   const k=$('#ev-kind').value;
   logDT.render(d.log.filter(r=>!k||r.kind===k));
@@ -119,7 +119,7 @@ function showLog(id){
   $('#d-sub').textContent=`${KLABEL[r.kind]||r.kind} · ${fmtWhen(r.ts)}${r.version?' · '+r.version:''}${r.publisher?' · '+r.publisher:''}`;
   let h='';
   if(r.kind==='uninstalled'){
-    h+=(d.leftovers&&d.leftovers.length)?`<div class="sub" style="margin-top:12px">Things that may still be on this PC after the uninstall. RamCapper never deletes them – review and remove what you don't need.</div>`:`<div class="sub" style="margin-top:12px">${d.leftovers?'No leftovers found – the uninstall looks clean.':'Checking for leftovers… (it runs about 20 seconds after the removal)'}</div>`;
+    h+=(d.leftovers&&d.leftovers.length)?`<div class="sub" style="margin-top:12px">Things that may still be on this PC after the uninstall. RigWarden never deletes them – review and remove what you don't need.</div>`:`<div class="sub" style="margin-top:12px">${d.leftovers?'No leftovers found – the uninstall looks clean.':'Checking for leftovers… (it runs about 20 seconds after the removal)'}</div>`;
     const L=d.leftovers||[];
     h+=section('Folders',L.filter(x=>x.kind==='folder'),true)+section('Auto-start entries',L.filter(x=>x.kind==='startup'))+section('Shortcuts',L.filter(x=>x.kind==='shortcut'))+section('Registry keys',L.filter(x=>x.kind==='registry'));
   }else{
@@ -135,7 +135,7 @@ document.body.addEventListener('click',async e=>{
   const t=e.target.closest('[data-log],[data-open],[data-un]');if(!t)return;const d=t.dataset;
   if(d.log)showLog(+d.log);
   else if(d.open){try{await api('/api/installs/open',{path:d.open})}catch(x){toast(x.message)}}
-  else if(d.un){if(confirm(`Uninstall ${d.nm}?\n\nThis starts the program's own uninstaller (the same one Windows' Apps & features uses). RamCapper will list any leftovers once it is gone.`)){try{await api('/api/installs/uninstall',{id:d.un});toast('Uninstaller started')}catch(x){toast(x.message)}}}
+  else if(d.un){if(confirm(`Uninstall ${d.nm}?\n\nThis starts the program's own uninstaller (the same one Windows' Apps & features uses). RigWarden will list any leftovers once it is gone.`)){try{await api('/api/installs/uninstall',{id:d.un});toast('Uninstaller started')}catch(x){toast(x.message)}}}
 });
 $('#d-close').onclick=()=>$('#drawer').classList.remove('open');
 $('#ev-kind').onchange=renderAll;$('#p-search').oninput=renderAll;

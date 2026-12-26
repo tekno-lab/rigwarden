@@ -236,7 +236,7 @@ impl CpuLoad {
     }
 }
 
-/// RamCapper's own CPU use between two calls, as a share of the whole machine.
+/// RigWarden's own CPU use between two calls, as a share of the whole machine.
 pub struct SelfCpu {
     at: f64,
     busy: u64,
@@ -344,7 +344,7 @@ mod tests {
     fn sees_this_process() {
         let all = list();
         let me = all.iter().find(|p| p.pid == std::process::id()).expect("own process");
-        assert!(me.name.to_lowercase().starts_with("ramcapper") && me.rss > 100_000 && me.private > 0 && me.threads > 0);
+        assert!(me.name.to_lowercase().starts_with("rigwarden") && me.rss > 100_000 && me.private > 0 && me.threads > 0);
         assert!(all.iter().any(|p| p.pid == 4 && p.name == "System"));
         assert!(cmdline(me.pid).is_some_and(|c| !c.is_empty()) && exe(me.pid).is_some());
         assert!(physical_cpus() >= 1 && physical_cpus() <= logical_cpus() && memory_status().total > 0);

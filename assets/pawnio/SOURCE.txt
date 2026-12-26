@@ -1,6 +1,6 @@
 Unmodified files from PawnIO.Modules 0.2.12 (c) namazso, LGPL-2.1-or-later (see COPYING).
 https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12
-Source of the modules: AMDFamily17.p and IntelMSR.p in that repository. RamCapper only calls their read functions,
+Source of the modules: AMDFamily17.p and IntelMSR.p in that repository. RigWarden only calls their read functions,
 ioctl_read_smn (AMD) and ioctl_read_msr (Intel); it never calls a write function.
 
 AMDFamily17.bin  sha256 dae74615761b78bdf064dfb3e136252ddcc6fc727d88f14738d0e5800d427a91

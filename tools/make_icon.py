@@ -1,4 +1,4 @@
-﻿"""Regenerates assets/ramcapper.ico and assets/icon.png from assets/icon.svg.
+﻿"""Regenerates assets/rigwarden.ico and assets/icon.png from assets/icon.svg.
 
 Needs Pillow (pip install pillow) and Microsoft Edge (used as the SVG rasterizer).
 Run from the repository root:  python tools/make_icon.py
@@ -26,6 +26,6 @@ with tempfile.TemporaryDirectory() as tmp:
                     "--window-size=512,512", f"--screenshot={png}", page.as_uri()], check=True, capture_output=True)
     img = Image.open(png).convert("RGBA")
 
-img.save(ROOT / "assets" / "ramcapper.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+img.save(ROOT / "assets" / "rigwarden.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 img.resize((256, 256), Image.LANCZOS).save(ROOT / "assets" / "icon.png")
-print("wrote assets/ramcapper.ico and assets/icon.png")
+print("wrote assets/rigwarden.ico and assets/icon.png")

@@ -1,4 +1,4 @@
-/* RamCapper – shared runtime: layout shell, API, formatting, charts, status polling */
+/* RigWarden – shared runtime: layout shell, API, formatting, charts, status polling */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const GB=1073741824, MB=1048576;
@@ -10,7 +10,7 @@ let colorIdx=0;
 const colorOf=n=>n==='other'?OTHER:(S.colors[n]||(S.colors[n]=PALETTE[colorIdx++%PALETTE.length]));
 
 async function api(path,body){
-  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-RamCapper':'1'},body:JSON.stringify(body)}:{});
+  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-RigWarden':'1'},body:JSON.stringify(body)}:{});
   if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||r.status);
   return r.json();
 }
@@ -39,20 +39,20 @@ const NAV=[
 ];
 document.body.insertAdjacentHTML('afterbegin',`
 <aside class="side">
-  <a class="brand" href="/"><img src="/logo.png" alt=""><span><b>RamCapper</b><small id="ver"> </small></span></a>
+  <a class="brand" href="/"><img src="/logo.png" alt=""><span><b>RigWarden</b><small id="ver"> </small></span></a>
   <nav>${NAV.map(([k,h,l,p])=>`<a href="${h}" class="${k===PAGE?'on':''}"><svg viewBox="0 0 24 24">${p}</svg><span>${l}</span>${k==='limiter'?'<em class="nb" id="nb-limiter" style="display:none"></em>':''}</a>`).join('')}</nav>
   <div class="sidefoot">
     <div class="sbox"><div class="live" id="conn"><b></b><span>connecting…</span></div>
       <div class="t" style="margin-top:9px"><span>System RAM</span><b id="side-pct">–</b></div>
       <div class="bar"><i id="side-bar" style="width:0;background:var(--ok)"></i></div>
-      <div class="t" style="margin-top:9px" id="selfchip" title="RamCapper's own resource use"><span>RamCapper</span><b>…</b></div>
+      <div class="t" style="margin-top:9px" id="selfchip" title="RigWarden's own resource use"><span>RigWarden</span><b>…</b></div>
       <div class="sub hide" id="capchip" style="margin-top:7px"></div>
     </div>
-    <div class="row" style="gap:8px"><button class="btn sm grow" id="btn-close" title="Close this window. RamCapper keeps monitoring and enforcing limits in the background.">Close window</button><button class="btn sm danger grow" id="btn-quit" title="Fully exit RamCapper: stops monitoring, limits and scanning">⏻ Quit</button></div>
+    <div class="row" style="gap:8px"><button class="btn sm grow" id="btn-close" title="Close this window. RigWarden keeps monitoring and enforcing limits in the background.">Close window</button><button class="btn sm danger grow" id="btn-quit" title="Fully exit RigWarden: stops monitoring, limits and scanning">⏻ Quit</button></div>
   </div>
 </aside>`);
 document.body.insertAdjacentHTML('beforeend','<div class="toast" id="toast"></div>');
-document.title=(document.body.dataset.title||'RamCapper')+' · RamCapper';
+document.title=(document.body.dataset.title||'RigWarden')+' · RigWarden';
 
 /* each table gets its own scroll box; "scrolls" marks the ones that are wider than their card */
 document.addEventListener('DOMContentLoaded',()=>{
@@ -84,7 +84,7 @@ function drawChart(cv,d,o={}){
   const ticks=Math.max(2,Math.floor(pw/110));
   for(let i=0;i<=ticks;i++){const t=d.start+(d.end-d.start)*i/ticks;g.fillStyle=muted;g.fillText(fmtT(t),Math.min(w-R-22,Math.max(L+22,X(t))),h-B+7)}
   if(n){
-    /* RamCapper records nothing while it (or the PC) is off. Draw each stretch of data on its own so the chart shows a gap
+    /* RigWarden records nothing while it (or the PC) is off. Draw each stretch of data on its own so the chart shows a gap
        instead of a line joining "before shutdown" to "after startup". */
     const gapS=gapSeconds(d),runs=[];let a0=0;
     for(let i=1;i<=n;i++){if(i===n||d.t[i]-d.t[i-1]>gapS){runs.push([a0,i-1]);a0=i}}
@@ -92,7 +92,7 @@ function drawChart(cv,d,o={}){
       const x1=X(d.t[runs[r][1]]),x2=X(d.t[runs[r+1][0]]);
       g.fillStyle=muted+'1f';g.fillRect(x1,T,x2-x1,ph);
       g.strokeStyle=muted+'55';g.lineWidth=1;g.setLineDash([3,4]);g.strokeRect(x1+.5,T+.5,x2-x1-1,ph-1);g.setLineDash([]);
-      if(x2-x1>96){g.fillStyle=muted;g.textAlign='center';g.textBaseline='middle';g.fillText("RamCapper wasn't running",(x1+x2)/2,T+ph/2)}
+      if(x2-x1>96){g.fillStyle=muted;g.textAlign='center';g.textBaseline='middle';g.fillText("RigWarden wasn't running",(x1+x2)/2,T+ph/2)}
     }
     const px=i=>{const x=X(d.t[i]);return x};
     runs.forEach(([a,b])=>{
@@ -128,7 +128,7 @@ function bindHover(cv,tip,getD){
     const t=d.start+(mx-m.L)/m.pw*(d.end-d.start);
     let best=0,bd=1e18;d.t.forEach((x,i)=>{const dd=Math.abs(x-t);if(dd<bd){bd=dd;best=i}});
     if(bd>gapSeconds(d)){                       // hovering inside a gap
-      tip.innerHTML=`<div class="h">${fmtT(t,true)}</div><div>RamCapper wasn't running (PC off or app closed) – nothing was recorded.</div>`;tip.style.display='block';
+      tip.innerHTML=`<div class="h">${fmtT(t,true)}</div><div>RigWarden wasn't running (PC off or app closed) – nothing was recorded.</div>`;tip.style.display='block';
       const tw=tip.offsetWidth;let left=mx+16;if(left+tw>r.width)left=mx-tw-16;tip.style.left=Math.max(0,left)+'px';tip.style.top=Math.max(0,my-20)+'px';
       cv._hover=null;cv._redraw&&cv._redraw();return}
     const near=(d.events||[]).find(e=>Math.abs(m.L+(e.ts-d.start)/(d.end-d.start)*m.pw-mx)<7&&my>m.T+m.ph-14);
@@ -157,7 +157,7 @@ async function loadNow(){
     const cc=$('#capchip');cc.classList.toggle('hide',!S.now.capped);cc.textContent=S.now.capped+' processes hard-capped';
     const me=S.now.self,sy=S.now.sys;
     $('#selfchip b').textContent=`${fmtB(me.rss)} · ${me.cpu.toFixed(1)}% CPU`;
-    $('#selfchip').title=`RamCapper's own use\nWorking set: ${fmtB(me.rss)} (private ${fmtB(me.private)})\nCPU: ${me.cpu.toFixed(2)}% of the whole machine\nThreads: ${me.threads} · Processes: ${me.procs}\nHistory database: ${fmtB(me.db)}\n(The window itself is a separate browser process.)`;
+    $('#selfchip').title=`RigWarden's own use\nWorking set: ${fmtB(me.rss)} (private ${fmtB(me.private)})\nCPU: ${me.cpu.toFixed(2)}% of the whole machine\nThreads: ${me.threads} · Processes: ${me.procs}\nHistory database: ${fmtB(me.db)}\n(The window itself is a separate browser process.)`;
     $('#side-pct').textContent=Math.round(sy.percent)+'% · '+fmtB(sy.used);
     const sb=$('#side-bar');sb.style.width=sy.percent+'%';sb.style.background=sy.percent>=85?'var(--bad)':sy.percent>=70?'var(--warn)':'var(--ok)';
     window.onNow&&await window.onNow();
@@ -186,10 +186,10 @@ async function waitForRestart(msg){
   for(let i=0;i<60;i++){try{const r=await fetch('/api/info');if(r.ok){location.reload();return}}catch(e){}await new Promise(r=>setTimeout(r,700))}
 }
 async function elevate(){
-  if(!confirm('Restart RamCapper with administrator rights?\n\nWindows will ask for permission. Monitoring pauses for a few seconds.'))return;
+  if(!confirm('Restart RigWarden with administrator rights?\n\nWindows will ask for permission. Monitoring pauses for a few seconds.'))return;
   try{await api('/api/elevate',{});waitForRestart('Restarting as administrator…')}catch(e){toast(e.message)}
 }
-/* "not running as administrator" warning: shown at the top of every page until RamCapper is restarted elevated */
+/* "not running as administrator" warning: shown at the top of every page until RigWarden is restarted elevated */
 function addAdminBanner(){
   const m=document.querySelector('main.main');
   if(!m||$('#admin-banner'))return;
@@ -197,13 +197,13 @@ function addAdminBanner(){
   $('#b-admin').onclick=elevate;
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addAdminBanner);else addAdminBanner();
-$('#btn-close').onclick=async()=>{let r={};try{r=await api('/api/closing',{})}catch(e){}if(!r.closed){window.close();setTimeout(()=>toast('This browser tab can’t be closed by the page — close it yourself. (RamCapper keeps running.)'),400)}};
+$('#btn-close').onclick=async()=>{let r={};try{r=await api('/api/closing',{})}catch(e){}if(!r.closed){window.close();setTimeout(()=>toast('This browser tab can’t be closed by the page — close it yourself. (RigWarden keeps running.)'),400)}};
 $('#btn-quit').onclick=async()=>{
-  if(!confirm('Quit RamCapper completely?\n\nMonitoring, history recording and all limits will stop until you start it again.'))return;
+  if(!confirm('Quit RigWarden completely?\n\nMonitoring, history recording and all limits will stop until you start it again.'))return;
   let r={};try{r=await api('/api/quit',{})}catch(e){}
-  if(r.closed)return;                          // the app window is closed by RamCapper itself
+  if(r.closed)return;                          // the app window is closed by RigWarden itself
   window.close();                              // a normal browser tab: try, and leave a note if the browser refuses
-  setTimeout(()=>{document.body.innerHTML='<div style="display:grid;place-content:center;height:100vh;width:100%;text-align:center;font:16px Segoe UI;color:#8b98a9"><b style="font-size:20px;color:#e6edf3">RamCapper has quit</b><br>You can close this tab.</div>'},400);
+  setTimeout(()=>{document.body.innerHTML='<div style="display:grid;place-content:center;height:100vh;width:100%;text-align:center;font:16px Segoe UI;color:#8b98a9"><b style="font-size:20px;color:#e6edf3">RigWarden has quit</b><br>You can close this tab.</div>'},400);
 };
 /* opt-in module switches (Network / Storage pages) */
 document.body.addEventListener('change',async e=>{
