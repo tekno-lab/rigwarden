@@ -1,12 +1,12 @@
 //! RigWarden.exe stays fully portable. It can also install itself: copy itself to Program Files, add Start menu / desktop
 //! shortcuts, an "Apps & features" uninstall entry and (optionally) start with Windows.
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use windows_sys::core::GUID;
+use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT};
 use windows_sys::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_SET_VALUE};
 
@@ -262,13 +262,23 @@ fn do_uninstall(purge: bool) {
     let dir = install_dir();
     let ours = dir.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("rigwarden"));
     if ours && dir.is_dir() {
-        // the running exe cannot delete itself: a detached helper removes the folder a few seconds after we exit
-        // (one raw command line, so cmd.exe sees the quotes around the path unchanged)
-        let d = dir.to_string_lossy();
-        let mut c = std::process::Command::new("cmd");
-        c.raw_arg(format!("/d /c ping -n 3 127.0.0.1 >nul & rd /s /q \"{d}\" & ping -n 5 127.0.0.1 >nul & rd /s /q \"{d}\""));
-        win::spawn(c, win::NO_WINDOW | win::NEW_GROUP);
+        let _ = std::env::set_current_dir(std::env::temp_dir()); // the folder we were started in cannot be removed
+        remove_program_dir(&dir);
     }
+}
+
+/// Delete the program folder. A running exe cannot be deleted but can be moved, so it is set aside next to
+/// the folder and Windows deletes it at the next restart.
+fn remove_program_dir(dir: &Path) {
+    let exe = dir.join("RigWarden.exe");
+    if std::fs::remove_file(&exe).is_err() && exe.exists() {
+        let aside = dir.with_file_name(format!("RigWarden-removed-{}.tmp", std::process::id()));
+        if std::fs::rename(&exe, &aside).is_ok() {
+            let from = win::wide(&aside.to_string_lossy());
+            unsafe { MoveFileExW(from.as_ptr(), null(), MOVEFILE_DELAY_UNTIL_REBOOT) };
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Run this exe with `args`, elevated unless already admin. False if the UAC prompt was declined.
@@ -335,6 +345,34 @@ pub fn command_line() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "helper for removes_the_folder_of_a_running_program"]
+    fn stays_running() {
+        std::thread::sleep(Duration::from_secs(30));
+    }
+
+    #[test]
+    fn removes_the_folder_of_a_running_program() {
+        let base = std::env::temp_dir().join(format!("rw-remove-{}", std::process::id()));
+        let dir = base.join("RigWarden");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("other.txt"), "x").unwrap();
+        std::fs::copy(win::exe_path(), dir.join("RigWarden.exe")).unwrap();
+        let mut running = std::process::Command::new(dir.join("RigWarden.exe"))
+            .args(["install::tests::stays_running", "--exact", "--ignored"])
+            .current_dir(&base)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        remove_program_dir(&dir);
+        let gone = !dir.exists();
+        let _ = running.kill();
+        let _ = running.wait();
+        assert!(gone, "the program folder is still there");
+        let _ = std::fs::remove_dir_all(base); // also the exe that was set aside
+    }
 
     #[test]
     fn creates_a_shortcut() {

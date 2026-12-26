@@ -1,6 +1,6 @@
 [package]
 name = "rigwarden"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2021"
 description = "RigWarden - PC monitor, limiter and health check"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -46,6 +46,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+
+windows = { version = "0.62", features = ["Win32_NetworkManagement_WindowsFirewall", "Win32_System_Com"] }
 
 [build-dependencies]
 winresource = "0.1"

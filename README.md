@@ -163,9 +163,10 @@ The optional CPU temperature driver (PawnIO) is not part of RigWarden.exe: it is
 - **Nothing is persistent unless you choose it.** "Start with Windows" and the installer are opt-in; auto-start is a normal shortcut in your Startup folder (no Run-registry entry), and it can be removed in Settings.
 - No executable packing, no scripts with `ExecutionPolicy Bypass`, no simulated key presses; shortcuts are created with the Windows shell API.
 - The web UI only listens on `127.0.0.1`, and nothing is sent anywhere (no telemetry, no update checks).
-- The exe has proper file properties (company, description, version) and every release lists its SHA-256.
+- The exe has proper file properties and an application manifest that asks for no extra rights. GitHub shows each release file's SHA-256.
+- Blocking an app uses Windows Firewall's own interface, and uninstalling runs no helper commands. Only the upload throttle still uses PowerShell, because Windows offers no simple interface for it.
 
-If your antivirus still complains: check the SHA-256 in the release notes matches your download, read or build the source yourself (see *How to compile*), add an exclusion for the exe, and – best of all – report it as a false positive to your vendor (most have a web form). A code-signing certificate is the real long-term fix and is on the wishlist.
+If your antivirus still complains: check that the SHA-256 on the release page matches your download, read or build the source yourself (see *How to compile*), add an exclusion for the exe, and – best of all – report it as a false positive to your vendor (most have a web form). A code-signing certificate is the real long-term fix and is on the wishlist.
 
 ## License
 

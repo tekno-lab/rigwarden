@@ -7,6 +7,7 @@
 mod bandwidth;
 mod devices;
 mod draw;
+mod firewall;
 mod gpu;
 mod health;
 mod icons;

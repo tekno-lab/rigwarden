@@ -12,7 +12,7 @@ use windows_sys::Win32::NetworkManagement::IpHelper::*;
 use windows_sys::Win32::Networking::WinSock::{GetNameInfoW, WSAStartup, SOCKADDR, WSADATA};
 
 use crate::store::{self, cfg, lock};
-use crate::{bandwidth, devices, procs, win};
+use crate::{bandwidth, devices, firewall, procs, win};
 
 /// Read by the sampler; the page shows the last 5 minutes.
 #[derive(Default)]
@@ -380,13 +380,16 @@ fn exe_paths(name: &str) -> Vec<String> {
     set.into_iter().collect()
 }
 
-fn remove_rule(id: &str) -> Result<(), String> {
-    let n = quote(&format!("RigWarden-{id}"));
-    let old = quote(&format!("{}-{id}", store::OLD_NAME));
-    let firewall = [&format!("RigWarden-{id}"), &format!("{}-{id}", store::OLD_NAME)].map(|name| format!("{},{}", quote(name), quote(&format!("{name}-*")))).join(",");
+/// Take away what one limit added to Windows.
+fn remove_rule(rule: &Value) -> Result<(), String> {
+    let (id, name) = (store::text(&rule["id"]), store::text(&rule["name"]));
+    if rule["mode"] == "block" {
+        // by display name, which also finds the ones RamCapper and RigWarden 2.0.0 made through PowerShell
+        return firewall::unblock(&[format!("RigWarden block {name}"), format!("{} block {name}", store::OLD_NAME)]);
+    }
+    let (new, old) = (quote(&format!("RigWarden-{id}")), quote(&format!("{}-{id}", store::OLD_NAME)));
     ps(&format!(
-        "foreach ($n in {n},{old}) {{ Get-NetQosPolicy -PolicyStore ActiveStore -Name $n -ErrorAction SilentlyContinue | Remove-NetQosPolicy -PolicyStore ActiveStore -Confirm:$false }}; \
-         Get-NetFirewallRule -Name {firewall} -ErrorAction SilentlyContinue | Remove-NetFirewallRule"
+        "foreach ($n in {new},{old}) {{ Get-NetQosPolicy -PolicyStore ActiveStore -Name $n -ErrorAction SilentlyContinue | Remove-NetQosPolicy -PolicyStore ActiveStore -Confirm:$false }}"
     ))
     .map(|_| ())
 }
@@ -400,7 +403,7 @@ fn apply_rule(rule: &mut Value) -> Result<(), String> {
     if !safe_exe(&name) {
         return Err("Unsupported app name".into());
     }
-    remove_rule(&id)?;
+    remove_rule(rule)?;
     if rule["mode"] == "throttle" {
         let bps = rule["kbps"].as_u64().unwrap_or(1000) * 1000;
         ps(&format!(
@@ -417,14 +420,8 @@ fn apply_rule(rule: &mut Value) -> Result<(), String> {
     }
     let Some(first) = paths.first().cloned() else { return Err("Start the app once so RigWarden can find its program file".into()) };
     rule["path"] = json!(first);
-    for (i, p) in paths.iter().enumerate() {
-        let suffix = if i == 0 { String::new() } else { format!("-{i}") };
-        ps(&format!(
-            "New-NetFirewallRule -Name {} -DisplayName {} -Program {} -Direction Outbound -Action Block | Out-Null",
-            quote(&format!("RigWarden-{id}{suffix}")),
-            quote(&format!("RigWarden block {name}")),
-            quote(p)
-        ))?;
+    for p in &paths {
+        firewall::block(&format!("RigWarden block {name}"), p)?;
     }
     Ok(())
 }
@@ -463,7 +460,7 @@ pub fn change_rule(body: &Value) -> Result<Option<Vec<Value>>, String> {
         while i < rules.len() {
             if rules[i]["name"] == rule["name"] && rules[i]["mode"] == rule["mode"] {
                 if win::is_admin() {
-                    remove_rule(&store::text(&rules[i]["id"]))?;
+                    remove_rule(&rules[i])?;
                 }
                 rules.remove(i);
             } else {
@@ -479,14 +476,13 @@ pub fn change_rule(body: &Value) -> Result<Option<Vec<Value>>, String> {
         rules.push(rule);
     } else {
         let Some(i) = rules.iter().position(|r| r["id"] == body["id"]) else { return Ok(None) };
-        let id = store::text(&rules[i]["id"]);
         match action {
             "toggle" => {
                 let on = store::truthy(&body["enabled"], false);
                 if on {
                     apply_rule(&mut rules[i])?;
                 } else if win::is_admin() {
-                    remove_rule(&id)?;
+                    remove_rule(&rules[i])?;
                 } else {
                     return Err("Administrator rights are required to change this limit".into());
                 }
@@ -494,7 +490,7 @@ pub fn change_rule(body: &Value) -> Result<Option<Vec<Value>>, String> {
             }
             "delete" => {
                 if win::is_admin() {
-                    remove_rule(&id)?;
+                    remove_rule(&rules[i])?;
                 }
                 rules.remove(i);
             }
