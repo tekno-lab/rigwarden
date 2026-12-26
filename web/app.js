@@ -25,9 +25,25 @@ const icon=n=>`<img class="ico" loading="lazy" src="/api/icon?name=${encodeURICo
 const ACTL={notify:'alert',trim:'trim',cap:'hard cap',terminate:'terminate'};
 const mod=n=>!!(S.cfg&&S.cfg.modules&&S.cfg.modules[n]);
 
+/* ---------------------------------------------------------------- icons: <i data-i="name"></i> in the pages, ic('name') in scripts */
+const ICONS={
+  power:'<path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/>',
+  bolt:'<path d="M13 3L5 13.5h6L10 21l9-11h-6z"/>',
+  pencil:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+  down:'<path d="M12 4v15M6 13l6 6 6-6"/>',
+  up:'<path d="M12 20V5M6 11l6-6 6 6"/>',
+  sortDown:'<path d="M6 9l6 6 6-6"/>',
+  sortUp:'<path d="M6 15l6-6 6 6"/>',
+  dots:'<path d="M12 5h.01M12 12h.01M12 19h.01"/>',
+  folder:'<path d="M3 6h6l2 2.5h10V19H3z"/>',
+  file:'<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>',
+};
+const ic=n=>`<svg class="i${n==='dots'?' dots':''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
 /* ---------------------------------------------------------------- shell */
 const NAV=[
-  ['index','/','Memory','<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11v2M11 11v2M15 11v2M7 17v2M11 17v2M15 17v2"/>'],
+  ['index','/','Memory','<path d="M3 7h18v10h-7.5v2h-3v-2H3zM7 10.5v3M12 10.5v3M17 10.5v3"/>'],
   ['health','/health.html','Health','<path d="M3 12h4l2-6 4 12 2-6h6"/>'],
   ['limiter','/limiter.html','Limiter','<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'],
   ['network','/network.html','Network','<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>'],
@@ -35,7 +51,7 @@ const NAV=[
   ['installs','/installs.html','Installs','<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/>'],
   ['storage','/storage.html','Storage','<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'],
   ['events','/events.html','Events','<path d="M5 6h14M5 12h14M5 18h9"/>'],
-  ['settings','/settings.html','Settings','<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>'],
+  ['settings','/settings.html','Settings','<circle cx="12" cy="12" r="3"/><path d="M10.5 3h3l.5 2.4 1.7.7 2-1.4 2.1 2.1-1.4 2 .7 1.7 2.4.5v3l-2.4.5-.7 1.7 1.4 2-2.1 2.1-2-1.4-1.7.7-.5 2.4h-3l-.5-2.4-1.7-.7-2 1.4-2.1-2.1 1.4-2-.7-1.7-2.4-.5v-3l2.4-.5.7-1.7-1.4-2 2.1-2.1 2 1.4 1.7-.7z"/>'],
 ];
 document.body.insertAdjacentHTML('afterbegin',`
 <aside class="side">
@@ -48,7 +64,7 @@ document.body.insertAdjacentHTML('afterbegin',`
       <div class="t" style="margin-top:9px" id="selfchip" title="RigWarden's own resource use"><span>RigWarden</span><b>…</b></div>
       <div class="sub hide" id="capchip" style="margin-top:7px"></div>
     </div>
-    <div class="row" style="gap:8px"><button class="btn sm grow" id="btn-close" title="Close this window. RigWarden keeps monitoring and enforcing limits in the background.">Close window</button><button class="btn sm danger grow" id="btn-quit" title="Fully exit RigWarden: stops monitoring, limits and scanning">⏻ Quit</button></div>
+    <div class="row" style="gap:8px"><button class="btn sm grow" id="btn-close" title="Close this window. RigWarden keeps monitoring and enforcing limits in the background.">Close window</button><button class="btn sm danger grow" id="btn-quit" title="Fully exit RigWarden: stops monitoring, limits and scanning">${ic('power')}Quit</button></div>
   </div>
 </aside>`);
 document.body.insertAdjacentHTML('beforeend','<div class="toast" id="toast"></div>');
@@ -57,6 +73,7 @@ document.title=(document.body.dataset.title||'RigWarden')+' · RigWarden';
 /* each table gets its own scroll box; "scrolls" marks the ones that are wider than their card */
 document.addEventListener('DOMContentLoaded',()=>{
   const ro=new ResizeObserver(es=>es.forEach(e=>{const w=e.target.closest('.tw');w.classList.toggle('scrolls',w.scrollWidth>w.clientWidth+1)}));
+  $$('[data-i]').forEach(e=>e.outerHTML=ic(e.dataset.i));
   $$('main table').forEach(t=>{const w=document.createElement('div');w.className='tw';t.replaceWith(w);w.append(t);ro.observe(w);ro.observe(t)});
 });
 
@@ -76,7 +93,7 @@ function drawChart(cv,d,o={}){
   const peak=Math.max(1,...prev);
   const yMax=o.yMax||niceMax(peak*1.12);
   const X=t=>L+(t-d.start)/Math.max(1,d.end-d.start)*pw, Y=v=>T+ph-(Math.min(v,yMax)/yMax)*ph;
-  g.font='11.5px "Segoe UI",sans-serif';g.textBaseline='middle';
+  g.font='12px "Segoe UI Variable Text","Segoe UI",sans-serif';g.textBaseline='middle';
   const unit=yMax>=GB*1.5?GB:MB, step=niceMax(yMax/unit/4)*(unit);
   for(let v=0;v<=yMax+1;v+=step){const y=Y(v);g.strokeStyle=grid;g.lineWidth=1;g.beginPath();g.moveTo(L,y+.5);g.lineTo(w-R,y+.5);g.stroke();
     g.fillStyle=muted;g.textAlign='right';g.fillText(unit===GB?(v/GB).toFixed(v%GB?1:0)+' GB':Math.round(v/MB)+' MB',L-8,y)}
@@ -231,7 +248,7 @@ function DataTable(table,o){
   const dt={rows:[],
     head(){
       const v=vis();
-      tr.innerHTML=v.map((c,i)=>`<th class="${c.th||''}${c.val?' sortable':''}${c.pin?' act':''}" data-col="${c.id}"${c.w?` style="width:${c.w}"`:''}${c.tip?` title="${esc(c.tip)}"`:''}>${c.label}${st.sort===c.id?`<span class="arr">${st.dir<0?'▼':'▲'}</span>`:''}${i===v.length-1?'<span class="colbtn" title="Show or hide columns">⋮</span>':''}</th>`).join('');
+      tr.innerHTML=v.map((c,i)=>`<th class="${c.th||''}${c.val?' sortable':''}${c.pin?' act':''}" data-col="${c.id}"${c.w?` style="width:${c.w}"`:''}${c.tip?` title="${esc(c.tip)}"`:''}>${c.label}${st.sort===c.id?`<span class="arr">${ic(st.dir<0?'sortDown':'sortUp')}</span>`:''}${i===v.length-1?`<span class="colbtn" title="Show or hide columns">${ic('dots')}</span>`:''}</th>`).join('');
     },
     body(){
       let rows=dt.rows.slice();

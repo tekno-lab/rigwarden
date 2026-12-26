@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="/logo.png">
 <link rel="stylesheet" href="/app.css">
 <style>
-.ev-badge{display:inline-block;font-size:11.5px;font-weight:650;padding:1px 9px;border-radius:99px;border:1px solid}
+.ev-badge{display:inline-block;font-size:12px;font-weight:650;padding:1px 9px;border-radius:99px;border:1px solid}
 .ev-installed{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 12%,transparent)}
 .ev-updated{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .ev-uninstalled{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 12%,transparent)}
@@ -16,7 +16,7 @@
 .avatar .pico{position:absolute;inset:0;width:26px;height:26px;object-fit:contain}
 .fp h4{margin:16px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
 .fp ul{list-style:none;margin:0;padding:0}
-.fp li{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line2);font-size:12.5px;word-break:break-all}
+.fp li{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line2);font-size:13px;word-break:break-all}
 .fp li span{flex:1}
 </style>
 </head>
@@ -35,7 +35,7 @@
       <div class="stat"><span>Installed programs</span><b id="s-count">–</b></div>
       <div class="stat"><span>Added in the last 7 days</span><b id="s-new">–</b></div>
       <div class="stat"><span>Removed in the last 7 days</span><b id="s-del">–</b></div>
-      <div class="stat"><span>Monitor</span><b id="s-mon" style="font-size:15px">–</b></div>
+      <div class="stat"><span>Monitor</span><b id="s-mon" class="text">–</b></div>
     </div>
     <div class="card">
       <div class="row"><div class="grow"><h3>Activity</h3><div class="sub">Installs, updates and removals seen while the monitor was on. Click a row for the footprint (what the install added) or the leftovers (what an uninstall didn't remove).</div></div>
@@ -50,7 +50,7 @@
 </main>
 
 <aside class="drawer" id="drawer">
-  <div class="row"><h2 id="d-name" class="grow"></h2><button class="btn sm" id="d-close">Close ✕</button></div>
+  <div class="row"><h2 id="d-name" class="grow"></h2><button class="btn sm" id="d-close">Close<i data-i="close"></i></button></div>
   <div class="sub" id="d-sub"></div>
   <div class="fp" id="d-body"></div>
 </aside>

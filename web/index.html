@@ -15,7 +15,7 @@
     <div class="grow"><h1>Memory</h1><p>What is using your RAM right now, and what used it over time.</p></div>
     <div class="pact">
       <div class="seg" id="range"></div>
-      <button class="btn primary" id="optimize" title="Ask Windows to reclaim idle memory from every process it can reach (clipboard owners are skipped)">⚡ Optimize now</button>
+      <button class="btn primary" id="optimize" title="Ask Windows to reclaim idle memory from every process it can reach (clipboard owners are skipped)"><i data-i="bolt"></i>Optimize now</button>
     </div>
   </header>
 
@@ -50,7 +50,7 @@
 </main>
 
 <aside class="drawer" id="drawer">
-  <div class="row"><h2 id="d-name" class="grow"></h2><button class="btn sm" id="d-close">Close ✕</button></div>
+  <div class="row"><h2 id="d-name" class="grow"></h2><button class="btn sm" id="d-close">Close<i data-i="close"></i></button></div>
   <div class="sub" id="d-sub"></div>
   <div class="chartbox" style="height:210px"><canvas id="dchart"></canvas><div class="tip" id="dtip"></div></div>
   <div class="row" style="margin:14px 0"><button class="btn sm" id="d-trim">Trim this app</button><button class="btn sm danger" id="d-kill">End all processes</button></div>
@@ -75,7 +75,7 @@ function renderGauge(s){
   $('#pct').textContent=Math.round(p)+'%';
   $('#totaltxt').textContent=fmtB(s.total)+' installed';
   $('#s-used').textContent=fmtB(s.used);$('#s-avail').textContent=fmtB(s.avail);
-  $('#s-commit').textContent=fmtB(s.commit_used)+' / '+fmtB(s.commit_limit);
+  $('#s-commit').textContent=(s.commit_used/GB).toFixed(1)+' / '+(s.commit_limit/GB).toFixed(1)+' GB';
 }
 const uiBadge=a=>a.ui?`<span class="badge ours" title="${a.ui_shared?`${a.ui} process(es) here draw RigWarden's own window – this browser is shared with your other windows`:`${a.ui} process(es) here are RigWarden's own window (kept safe from Kill)`}">${a.ui_shared?'hosts RigWarden window':'RigWarden window'}</span>`:'';
 let appMax=1;

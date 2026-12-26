@@ -53,7 +53,7 @@ async function pollStorage(){
   if(!mod('storage'))return;
   try{
     if(!S.drivesLoaded){const dr=await api('/api/storage/drives');S.drivesLoaded=true;
-      $('#drives').innerHTML=dr.map(d=>`<div class="drv"><b>${esc(d.path)}</b> <span class="sub">${esc(d.fs)}</span><div class="sub">${fmtB(d.used)} used of ${fmtB(d.total)} · ${fmtB(d.free)} free</div><div class="bar"><i style="width:${d.used/d.total*100}%;background:${d.used/d.total>.9?'var(--bad)':'var(--accent)'}"></i></div></div>`).join('');
+      $('#drives').innerHTML=dr.map(d=>`<div class="drv"><b>${esc(d.path)}</b> <span class="sub">${esc(d.fs)}</span><div class="sub">${fmtB(d.used)} used of ${fmtB(d.total)}<br>${fmtB(d.free)} free</div><div class="bar"><i style="width:${d.used/d.total*100}%;background:${d.used/d.total>.9?'var(--bad)':'var(--accent)'}"></i></div></div>`).join('');
       $('#st-drive').innerHTML='<option value="">Pick a drive…</option>'+dr.map(d=>`<option>${esc(d.path)}</option>`).join('')}
     const st=await api('/api/storage/status');
     $('#st-scan').classList.toggle('hide',st.running);$('#st-cancel').classList.toggle('hide',!st.running);
@@ -72,8 +72,8 @@ function renderNode(){
   const crumbs=[`<a href="#" data-crumb="0">${esc(S.st.root)}</a>`].concat(S.st.path.map((p,i)=>`<a href="#" data-crumb="${i+1}">${esc(p)}</a>`));
   $('#st-crumb').innerHTML=crumbs.join(' › ')+` &nbsp;·&nbsp; <b>${fmtB(n.s)}</b> total, ${n.f.toLocaleString()} files`;
   const row=(label,sz,files,col,extra,cls)=>`<tr class="${cls||''}" ${extra||''}><td>${label}</td><td>${fmtB(sz)} <span class="sub">${(sz/tot*100).toFixed(1)}%</span><div class="bar"><i style="width:${sz/tot*100}%;background:${col}"></i></div></td><td class="r sub">${files!=null?files.toLocaleString():''}</td><td class="r">${extra&&extra.includes('data-d')?`<button class="btn sm" data-reveal="${extra.match(/data-d="(\d+)"/)[1]}">Show</button>`:''}</td></tr>`;
-  let h=n.c.map((c,i)=>row(`<span class="name"><b>📁 ${esc(c.n)}</b></span>`,c.s,c.f,COLORS_ST[i%7],`data-d="${i}" data-has="${c.has?1:0}"`,'clk')).join('');
-  if(n.fb>0)h+=row('<span class="sub">📄 Files directly in this folder</span>',n.fb,null,'var(--muted)');
+  let h=n.c.map((c,i)=>row(`<span class="name"><b>${ic('folder')} ${esc(c.n)}</b></span>`,c.s,c.f,COLORS_ST[i%7],`data-d="${i}" data-has="${c.has?1:0}"`,'clk')).join('');
+  if(n.fb>0)h+=row(`<span class="sub">${ic('file')} Files directly in this folder</span>`,n.fb,null,'var(--muted)');
   if(n.sm>0)h+=row('<span class="sub">Many small folders (&lt; 1 MB each)</span>',n.sm,null,'var(--muted)');
   $('#st-rows').innerHTML=h||'<tr><td colspan="4" class="sub">Empty</td></tr>';
 }

@@ -10,13 +10,13 @@
 .gcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px}
 .gcards .card+.card{margin-top:0}
 .gname{display:flex;align-items:center;gap:10px}
-.gname b{font-size:15px}
+.gname b{font-size:16px}
 .gbig{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:1}
 .gchart{height:96px;margin-top:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .chip2{font-size:12px;padding:2px 10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
 .chip2 b{color:var(--text);margin-left:4px}
-.mrow{display:flex;justify-content:space-between;font-size:12.5px;margin-top:12px}
+.mrow{display:flex;justify-content:space-between;font-size:13px;margin-top:12px}
 .mrow b{font-variant-numeric:tabular-nums}
 </style>
 </head>
@@ -46,7 +46,7 @@ function drawGpu(cv,hist,color){
   const dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
   const css=getComputedStyle(document.documentElement),grid=css.getPropertyValue('--grid').trim(),muted=css.getPropertyValue('--muted').trim();
-  const L=30,T=4,B=4,pw=w-L-4,ph=h-T-B;g.font='10.5px "Segoe UI"';g.textBaseline='middle';
+  const L=36,T=8,B=4,pw=w-L-4,ph=h-T-B;g.font='12px "Segoe UI Variable Text","Segoe UI"';g.textBaseline='middle';
   [0,50,100].forEach(v=>{const y=T+ph*(1-v/100);g.strokeStyle=grid;g.beginPath();g.moveTo(L,y);g.lineTo(w,y);g.stroke();g.fillStyle=muted;g.textAlign='right';g.fillText(v+'%',L-5,y)});
   if(hist.length<2)return;
   const X=i=>L+i/(299)*pw,off=300-hist.length,Y=v=>T+ph*(1-Math.min(100,v)/100);
