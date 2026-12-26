@@ -44,7 +44,7 @@
 - **One verdict per part** – each disk, the processor, each graphics card and the battery show **Good / Warning / Problem / Can't measure**, grouped by hardware with Windows event log notes at the bottom, with what was measured, what it should be and what to do.
 - **Disks** – NVMe health log and SATA SMART table (wear, bad sectors, temperature, power-on hours), free space and Windows' drive error log. No administrator rights needed.
 - **Graphics** – temperature, throttling and driver resets. **Battery** – capacity left compared with new, charge cycles.
-- **Optional 5 / 10 minute load tests** – processor (every core, each result checked) and graphics (heavy WebGL load, wrong-pixel check). Plugged in only, with a Stop button and automatic stop when too hot. Windows decides which graphics card runs the test; RigWarden measures which one it was.
+- **Optional 5 / 10 minute load tests** – processor (every core, each result checked) and graphics (a Direct3D compute load on the card you pick, every answer checked). Plugged in only, with a Stop button and automatic stop when too hot or when the window is closed.
 - **CPU temperature (Intel and AMD Ryzen)** – needs the free, signed [PawnIO](https://pawnio.eu) driver. Nothing is installed unless you press the button, which runs `winget install --id namazso.PawnIO`; reading it needs administrator rights. Without it the processor is judged on speed, test errors and Windows' hardware error log.
 - **Progress bar** – shows how far the check is and which part it is on.
 - **Shows its criteria** – the page lists what is and isn't tested, and every card has **What is checked** with its exact Warning and Problem limits. RAM is not tested and drives get no surface scan (it reads the health data the drive reports).
@@ -55,7 +55,7 @@
 
 ### App experience
 - **One page per tab** – sidebar navigation with separate pages for Memory, Limiter, Network, Storage, Events and Settings; live system RAM and RigWarden's own resource use are always visible in the sidebar.
-- **Sortable tables with hideable columns** – click a header to sort; the ⋮ menu in a table's last header shows or hides columns (Odoo-style). Your choices are remembered.
+- **Sortable tables with hideable columns** – click a header to sort; the ⋯ menu at the right of a table's header shows or hides columns. Your choices are remembered.
 - **Notch stats bar** – a one-line notch that slides down from the top edge of the screen when you minimize the dashboard: RAM % with a live sparkline and used/total, total CPU, GPU usage, live download and upload speed (with icons) and your biggest app. It flashes limiter actions, pulses red when memory is critical, restores the dashboard on click and has a right-click menu. Choose when it shows (whenever the window is hidden / only when minimized / when all apps are minimized or you are on the desktop / always / off) in Settings. Set its opacity, and choose whether it stays visible or **pops out only when the mouse reaches the screen edge** it sits on. Place it on the bottom (just above the taskbar, the default), top, left or right edge – the side positions switch to a vertical dock layout with progress bars.
 - **Tray icon** – RigWarden keeps running when you close its window; the notification-area icon opens the dashboard (click) or quits (right-click). Start with `--no-tray` to disable it.
 - **Close window vs. Quit** – *Close window* only closes the dashboard (monitoring and limits keep running); *Quit* exits completely.
@@ -64,12 +64,12 @@
 - **Administrator mode** – restart elevated from the app (UAC prompt) to manage elevated/system processes, see per-app bandwidth and create network limits.
 - **Optional installer (like AnyDesk)** – the portable `.exe` works as-is, and **Settings → Install RigWarden** can also install it to `C:\Program Files\RigWarden` with a Start menu entry, optional desktop shortcut and auto-start, plus an "Apps & features" uninstall entry. Your history moves with it (installed copies keep data in `%APPDATA%\RigWarden`). **Uninstall** removes everything and can keep or delete your data.
 - **Portable** – single `.exe`, no installer. History and settings live in a folder you choose, which can be moved from Settings.
-- **Safe by design** – clipboard owners are never trimmed, critical Windows processes can't be ended, and the web UI only listens on `127.0.0.1`.
+- **Safe by design** – clipboard owners are never trimmed, critical Windows processes can't be ended, and nothing is reachable from the network: the only listener, on `127.0.0.1`, answers "show yourself" and "quit" for a second copy of the program.
 
 ## Quick start
 
 ### Download
-Grab `RigWarden.exe` from the [Releases](../../releases) page and run it. RigWarden opens in its own window (no web browser needed); it keeps running in the background (tray icon) until you press **Quit**. The window is drawn with Microsoft's WebView2 runtime, which comes with Windows 11; without it RigWarden falls back to an Edge or Chrome window. While the window is open those helper processes use a few hundred MB, and closing it frees them.
+Grab `RigWarden.exe` from the [Releases](../../releases) page and run it. It opens its own native window (no web browser or web engine); it keeps running in the background (tray icon) until you press **Quit**.
 
 > The executable is not code-signed, so Windows SmartScreen may warn on first run ("More info → Run anyway"). Building it yourself (below) gives you the same program.
 
@@ -81,7 +81,7 @@ Grab `RigWarden.exe` from the [Releases](../../releases) page and run it. RigWar
 build.bat
 ```
 
-This runs `cargo build --release` and copies the result to **`dist\RigWarden.exe`** (about 6 MB). The dashboard (`web/`), the vendor database, the icon and the sensor modules are built into the exe.
+This runs `cargo build --release` and copies the result to **`dist\RigWarden.exe`** (about 14 MB). The vendor database, the icon and the sensor modules are built into the exe.
 
 Run the tests with `cargo test`. Among them, `tests/python_health.json` holds what the Python version answered for a few hundred health-check cases, and the Rust verdicts must match it (regenerate with `python tools/make_fixtures.py <Python RigWarden folder>`).
 
@@ -123,14 +123,14 @@ You can also restart as administrator and move the data folder from the **Settin
 3. the folder saved from **Settings** (pointer in `datadir.txt` next to the exe, or `%APPDATA%\RigWarden`)
 4. next to the program
 
-`RIGWARDEN_PORT` changes the local port (default `8765`).
+`RIGWARDEN_PORT` changes the local port used to find a copy that is already running (default `8765`).
 
 ## How it works
 
 - A sampler thread reads per-process memory (`NtQuerySystemInformation`) every 2 s and stores the top apps in SQLite every 5 s.
-- A small HTTP server on `127.0.0.1` serves the dashboard and a JSON API. State-changing calls require a custom header and a matching `Host`, which blocks cross-site and DNS-rebinding requests.
+- The window is drawn with [egui](https://github.com/emilk/egui) and calls the program's own functions directly. A small server on `127.0.0.1` only answers who is running, "show yourself" and "quit", so a second launch can hand over to the first.
 - Trimming uses `EmptyWorkingSet`; hard caps use `SetProcessWorkingSetSizeEx` with the hard-max flag; both are skipped for clipboard-related processes.
-- Memory shown is the **working set** (like Task Manager's "Memory" column, including shared pages), so a trim is visible immediately.
+- App memory shown is the **working set**, shared pages included, so a trim is visible immediately; an app with many processes therefore reads higher than in Task Manager. RigWarden's own figure is its private working set, as Task Manager shows it.
 
 ## Limitations
 
@@ -142,7 +142,8 @@ You can also restart as administrator and move the data folder from the **Settin
 ## Project layout
 
 ```
-src/main.rs       start-up, single instance          src/server.rs    web pages and JSON API
+src/main.rs       start-up, single instance          src/server.rs    what the window can ask for and do
+src/ui/           the window, one file per page      src/gpuload.rs   graphics load test
 src/monitor.rs    sampler, limiter, history          src/procs.rs     processes, memory, CPU, battery
 src/net.rs        connections, limits                src/devices.rs   local-network discovery
 src/bandwidth.rs  per-app bandwidth (ETW)            src/gpu.rs       GPU counters
@@ -150,7 +151,7 @@ src/health.rs     hardware readers, load tests       src/verdicts.rs  health ver
 src/installs.rs   install monitor                    src/storage.rs   disk-usage scan
 src/pill.rs       notch stats bar (draw.rs: GDI+)    src/tray.rs      tray icon
 src/install.rs    installer, shortcuts, auto-start   src/life.rs      quit, restart, data folder
-web/              dashboard: one page per tab        assets/          icons, vendor database, sensor modules
+assets/           icons, vendor database, sensor modules
 tools/            icon, vendor-database and test-case generators
 ```
 
@@ -162,7 +163,7 @@ The optional CPU temperature driver (PawnIO) is not part of RigWarden.exe: it is
 
 - **Nothing is persistent unless you choose it.** "Start with Windows" and the installer are opt-in; auto-start is a normal shortcut in your Startup folder (no Run-registry entry), and it can be removed in Settings.
 - No executable packing, no scripts with `ExecutionPolicy Bypass`, no simulated key presses; shortcuts are created with the Windows shell API.
-- The web UI only listens on `127.0.0.1`, and nothing is sent anywhere (no telemetry, no update checks).
+- Nothing is sent anywhere (no telemetry, no update checks), and the one local listener takes no commands beyond "show" and "quit".
 - The exe has proper file properties and an application manifest that asks for no extra rights. GitHub shows each release file's SHA-256.
 - Blocking an app uses Windows Firewall's own interface, and uninstalling runs no helper commands. Only the upload throttle still uses PowerShell, because Windows offers no simple interface for it.
 

@@ -11,7 +11,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
 use crate::procs::{self, Proc};
 use crate::store::{self, cfg, lock, log_event, MB};
-use crate::{win, window};
+use crate::win;
 
 const TICK: f64 = 2.0;
 const PERSIST_EVERY: f64 = 5.0;
@@ -35,8 +35,6 @@ pub struct App {
     pub private: u64,
     /// (pid, working set)
     pub pids: Vec<(u32, u64)>,
-    pub ui: u32,
-    pub ui_shared: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -72,9 +70,6 @@ pub struct State {
     last_persist: f64,
     last_prune: f64,
     last_cap_warn: f64,
-    /// RigWarden's dashboard is drawn by a browser, so some msedge.exe / chrome.exe processes are "ours":
-    /// pid -> "shared" (that browser also shows your own windows) | "dedicated" | "child".
-    pub ui_owned: HashMap<u32, &'static str>,
 }
 
 pub static ST: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
@@ -84,31 +79,15 @@ pub fn state() -> std::sync::MutexGuard<'static, State> {
 }
 
 pub fn collect() -> BTreeMap<String, App> {
-    let all = procs::list();
-    let mut owned: HashMap<u32, &'static str> = HashMap::new();
-    for (pid, shared) in window::ui_hosts() {
-        owned.insert(pid, if shared { "shared" } else { "dedicated" });
-        if pid == std::process::id() {
-            owned.extend(procs::webview_children(&all).into_iter().map(|c| (c, "child"))); // not the other programs we start
-        } else if !shared {
-            owned.extend(procs::descendants(&all, pid).into_iter().map(|c| (c, "child")));
-        }
-    }
-    let apps = group(&all, &owned);
-    state().ui_owned = owned;
-    apps
+    group(&procs::list())
 }
 
 /// One entry per executable name.
-fn group(all: &[Proc], owned: &HashMap<u32, &'static str>) -> BTreeMap<String, App> {
+fn group(all: &[Proc]) -> BTreeMap<String, App> {
     let mut apps: BTreeMap<String, App> = BTreeMap::new();
     for p in all {
         let name = if p.name.is_empty() { format!("pid {}", p.pid) } else { p.name.to_lowercase() };
         let a = apps.entry(name.clone()).or_insert_with(|| App { name, ..App::default() });
-        if let Some(mode) = owned.get(&p.pid) {
-            a.ui += 1;
-            a.ui_shared |= *mode == "shared";
-        }
         a.rss += p.rss;
         a.private += p.private;
         a.pids.push((p.pid, p.rss));
@@ -182,16 +161,15 @@ pub fn trim_apps(name: Option<&str>) -> (u64, u32, u32) {
     (freed, ok, failed)
 }
 
-/// May this process be ended? Never ourselves, the system, or our own dashboard window.
-fn killable(pid: u32, name: &str, ui: Option<&&str>) -> bool {
-    pid != std::process::id() && pid != 0 && pid != 4 && !matches!(ui, Some(&"dedicated") | Some(&"child")) && !protected(&name.to_lowercase())
+/// May this process be ended? Never ourselves or the system.
+fn killable(pid: u32, name: &str) -> bool {
+    pid != std::process::id() && pid != 0 && pid != 4 && !protected(&name.to_lowercase())
 }
 
 pub fn kill_procs(pids: &[u32]) -> u32 {
-    let owned = state().ui_owned.clone();
     let names = procs::names();
     pids.iter()
-        .filter(|&&pid| names.get(&pid).is_some_and(|n| killable(pid, n, owned.get(&pid))))
+        .filter(|&&pid| names.get(&pid).is_some_and(|n| killable(pid, n)))
         .filter(|&&pid| procs::kill(pid))
         .count() as u32
 }
@@ -505,13 +483,11 @@ pub fn self_name() -> String {
 fn self_usage() -> Value {
     let me = std::process::id();
     let all = procs::list();
-    // us plus the processes drawing our window
-    let mut ids = procs::webview_children(&all);
-    ids.push(me);
-    let own: Vec<&Proc> = all.iter().filter(|p| ids.contains(&p.pid)).collect();
+    let own: Vec<&Proc> = all.iter().filter(|p| p.pid == me).collect();
+    let ids = [me];
     let db = std::fs::metadata(&store::paths().db).map(|m| m.len()).unwrap_or(0);
     let cpu = lock(&SELF_METER).cpu.read(&ids);
-    json!({"rss": own.iter().map(|p| p.rss).sum::<u64>(), "private": own.iter().map(|p| p.private).sum::<u64>(), "cpu": cpu,
+    json!({"rss": own.iter().map(|p| p.own).sum::<u64>(), "private": own.iter().map(|p| p.private).sum::<u64>(), "cpu": cpu,
            "threads": own.iter().map(|p| p.threads).sum::<u32>(), "procs": own.len(), "db": db})
 }
 
@@ -531,7 +507,7 @@ pub fn now_payload() -> Value {
                 let vals: Vec<u64> = dq.map(|d| d.iter().skip(d.len().saturating_sub(60)).map(|x| x.1).collect()).unwrap_or_default();
                 let step = 1.max(vals.len() / 30);
                 json!({"name": a.name, "rss": a.rss, "private": a.private, "procs": a.pids.len(), "d5": a.rss as i64 - past as i64,
-                       "spark": vals.iter().step_by(step).collect::<Vec<_>>(), "ui": a.ui, "ui_shared": a.ui_shared,
+                       "spark": vals.iter().step_by(step).collect::<Vec<_>>(),
                        "protected": protected(&a.name) || a.name == me})
             })
             .collect();
@@ -543,10 +519,7 @@ pub fn now_payload() -> Value {
 
 pub fn app_detail(name: &str) -> Value {
     let name = name.to_lowercase();
-    let (capped, owned) = {
-        let s = state();
-        (s.capped.clone(), s.ui_owned.clone())
-    };
+    let capped = state().capped.clone();
     let mut list: Vec<Proc> = procs::list().into_iter().filter(|p| p.name.to_lowercase() == name).collect();
     list.sort_by_key(|p| std::cmp::Reverse(p.rss));
     let procs: Vec<Value> = list
@@ -554,7 +527,7 @@ pub fn app_detail(name: &str) -> Value {
         .map(|p| {
             let cmd: String = procs::cmdline(p.pid).unwrap_or_default().chars().take(160).collect();
             json!({"pid": p.pid, "rss": p.rss, "private": p.private, "started": win::filetime_unix(p.created), "cmd": cmd,
-                   "capped": capped.contains_key(&p.pid), "ui": owned.get(&p.pid)})
+                   "capped": capped.contains_key(&p.pid)})
         })
         .collect();
     json!({"name": name, "procs": procs, "protected": protected(&name)})
@@ -565,7 +538,7 @@ mod tests {
     use super::*;
 
     fn proc(pid: u32, name: &str, rss: u64) -> Proc {
-        Proc { pid, ppid: 0, name: name.into(), rss, private: rss / 2, created: 0, threads: 1 }
+        Proc { pid, name: name.into(), own: rss / 2, rss, private: rss / 2, created: 0, threads: 1 }
     }
 
     #[test]
@@ -583,18 +556,17 @@ mod tests {
 
     #[test]
     fn processes_group_by_name() {
-        let owned = HashMap::from([(2, "shared")]);
-        let apps = group(&[proc(1, "Chrome.exe", 100), proc(2, "chrome.exe", 50), proc(3, "x.exe", 1)], &owned);
+        let apps = group(&[proc(1, "Chrome.exe", 100), proc(2, "chrome.exe", 50), proc(3, "x.exe", 1)]);
         let c = &apps["chrome.exe"];
-        assert_eq!((c.rss, c.private, c.pids.len(), c.ui, c.ui_shared), (150, 75, 2, 1, true));
+        assert_eq!((c.rss, c.private, c.pids.len()), (150, 75, 2));
         assert_eq!(apps.len(), 2);
     }
 
     #[test]
     fn system_and_own_window_are_never_ended() {
-        assert!(!killable(4, "System", None) && !killable(900, "csrss.exe", None) && !killable(900, "Secure System", None));
-        assert!(!killable(std::process::id(), "a.exe", None) && !killable(900, "msedge.exe", Some(&"child")));
-        assert!(killable(900, "msedge.exe", Some(&"shared")) && killable(900, "a.exe", None));
+        assert!(!killable(4, "System") && !killable(900, "csrss.exe") && !killable(900, "Secure System"));
+        assert!(!killable(std::process::id(), "a.exe"));
+        assert!(killable(900, "msedge.exe") && killable(900, "a.exe"));
     }
 
     #[test]

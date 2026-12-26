@@ -257,7 +257,10 @@ fn do_uninstall(purge: bool) {
         if !appdata.is_empty() {
             let _ = std::fs::remove_dir_all(Path::new(&appdata).join("RigWarden"));
         }
-        let _ = std::fs::remove_dir_all(crate::window::profile_root());
+        let local = win::env("LOCALAPPDATA");
+        if !local.is_empty() {
+            let _ = std::fs::remove_dir_all(Path::new(&local).join("RigWarden")); // what 2.0's web view kept
+        }
     }
     let dir = install_dir();
     let ours = dir.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("rigwarden"));

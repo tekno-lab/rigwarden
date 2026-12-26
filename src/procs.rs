@@ -22,7 +22,8 @@ struct UnicodeString {
 struct SystemProcessInformation {
     next_entry_offset: u32,
     number_of_threads: u32,
-    reserved: [u64; 3],
+    working_set_private: u64,
+    reserved: [u64; 2],
     create_time: u64,
     user_time: u64,
     kernel_time: u64,
@@ -56,9 +57,10 @@ extern "system" {
 #[derive(Clone)]
 pub struct Proc {
     pub pid: u32,
-    pub ppid: u32,
     pub name: String,
     pub rss: u64,
+    /// The part of `rss` no other process shares: Task Manager's "Memory" column.
+    pub own: u64,
     pub private: u64,
     /// FILETIME units; identifies a PID that has been reused.
     pub created: u64,
@@ -94,10 +96,10 @@ pub fn list() -> Vec<Proc> {
         };
         out.push(Proc {
             pid,
-            ppid: p.parent_pid as u32,
             // the name the Python version (psutil) recorded, so old history and rules still match
             name: if name == "Memory Compression" { "MemCompression".into() } else { name },
             rss: p.working_set_size as u64,
+            own: p.working_set_private,
             private: p.private_page_count as u64,
             created: p.create_time,
             threads: p.number_of_threads,
@@ -112,30 +114,6 @@ pub fn list() -> Vec<Proc> {
 
 pub fn names() -> HashMap<u32, String> {
     list().into_iter().map(|p| (p.pid, p.name)).collect()
-}
-
-/// The processes WebView2 runs to draw our window.
-pub fn webview_children(all: &[Proc]) -> Vec<u32> {
-    let mut found = descendants(all, std::process::id());
-    found.retain(|pid| all.iter().any(|p| p.pid == *pid && p.name.eq_ignore_ascii_case("msedgewebview2.exe")));
-    found
-}
-
-/// All descendants of `root`; a child must be younger than its parent (PIDs get reused).
-pub fn descendants(all: &[Proc], root: u32) -> Vec<u32> {
-    let Some(top) = all.iter().find(|p| p.pid == root) else { return Vec::new() };
-    let mut found = vec![(root, top.created)];
-    let mut i = 0;
-    while i < found.len() {
-        let (pid, born) = found[i];
-        for p in all {
-            if p.ppid == pid && p.pid != pid && p.created >= born && !found.iter().any(|f| f.0 == p.pid) {
-                found.push((p.pid, p.created));
-            }
-        }
-        i += 1;
-    }
-    found.into_iter().skip(1).map(|f| f.0).collect()
 }
 
 pub fn open(pid: u32, access: u32) -> Option<Handle> {

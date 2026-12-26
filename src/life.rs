@@ -5,8 +5,8 @@ use std::time::Duration;
 use crate::store::{self, cfg, paths};
 use crate::{bandwidth, monitor, tray, win, window};
 
-/// Release hard caps, flush the DB and exit. A restart passes close_window = false: the window stays open showing
-/// "restarting…" and reloads itself as soon as the new copy answers.
+/// Release hard caps, flush the DB and exit. A restart passes close_window = false: the window stays until the
+/// process ends, and the new copy opens its own.
 pub fn quit(close_window: bool) -> ! {
     if close_window {
         window::close(); // the dashboard window goes away with the app

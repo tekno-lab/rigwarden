@@ -1,6 +1,6 @@
 [package]
 name = "rigwarden"
-version = "2.0.1"
+version = "2.1.0"
 edition = "2021"
 description = "RigWarden - PC monitor, limiter and health check"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -45,9 +45,16 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
-wry = { version = "0.58", default-features = false, features = ["os-webview"] }
 
-windows = { version = "0.62", features = ["Win32_NetworkManagement_WindowsFirewall", "Win32_System_Com"] }
+windows = { version = "0.62", features = [
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_NetworkManagement_WindowsFirewall",
+    "Win32_System_Com",
+] }
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
 
 [build-dependencies]

@@ -33,6 +33,23 @@ pub fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Pixels of a picture written by `png` above (8-bit RGBA, unfiltered rows): all this program ever makes.
+pub fn decode(data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let word = |at: usize| data.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    let (w, h) = (word(16)?, word(20)?);
+    if w == 0 || h == 0 || w > 8192 || h > 8192 || data.get(12..16)? != b"IHDR" || data.get(37..41)? != b"IDAT" {
+        return None;
+    }
+    let packed = data.get(41..41 + word(33)? as usize)?;
+    let row = w as usize * 4 + 1;
+    let mut raw = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(flate2::read::ZlibDecoder::new(packed), (row * h as usize) as u64), &mut raw).ok()?;
+    if raw.len() != row * h as usize || raw.chunks_exact(row).any(|r| r[0] != 0) {
+        return None;
+    }
+    Some((w, h, raw.chunks_exact(row).flat_map(|r| r[1..].iter().copied()).collect()))
+}
+
 unsafe fn pixels(dc: HDC, bitmap: HBITMAP, w: i32, h: i32) -> Vec<u8> {
     let mut info: BITMAPINFO = std::mem::zeroed();
     info.bmiHeader = BITMAPINFOHEADER { biSize: 40, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
@@ -121,6 +138,14 @@ mod tests {
         assert_eq!(&p[..8], b"\x89PNG\r\n\x1a\n");
         assert_eq!(&p[12..24], b"IHDR\0\0\0\x02\0\0\0\x01");
         assert!(p.ends_with(b"IEND\xae\x42\x60\x82"));
+    }
+
+    #[test]
+    fn our_pictures_can_be_read_back() {
+        let pixels = [1, 2, 3, 255, 4, 5, 6, 0];
+        assert_eq!(decode(&png(2, 1, &pixels)), Some((2, 1, pixels.to_vec())));
+        assert_eq!(decode(&png(2, 1, &pixels)[..40]), None);
+        assert_eq!(decode(b"not a picture at all, just some text that is long enough"), None);
     }
 
     #[test]

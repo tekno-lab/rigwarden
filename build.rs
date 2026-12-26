@@ -1,7 +1,6 @@
 // Gives RigWarden.exe its icon and the file-properties block (antivirus heuristics treat an anonymous exe more suspiciously).
 fn main() {
     println!("cargo:rerun-if-changed=assets/rigwarden.ico");
-    println!("cargo:rerun-if-changed=web");
     let mut res = winresource::WindowsResource::new();
     res.set_icon("assets/rigwarden.ico");
     for (key, value) in [

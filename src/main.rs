@@ -9,6 +9,7 @@ mod devices;
 mod draw;
 mod firewall;
 mod gpu;
+mod gpuload;
 mod health;
 mod icons;
 mod install;
@@ -16,7 +17,6 @@ mod installs;
 mod instance;
 mod life;
 mod monitor;
-mod native;
 mod net;
 mod pdh;
 mod pill;
@@ -25,6 +25,7 @@ mod server;
 mod storage;
 mod store;
 mod tray;
+mod ui;
 mod verdicts;
 mod win;
 mod window;
@@ -73,21 +74,15 @@ fn main() {
     }
     std::thread::spawn(pill::run);
     std::thread::spawn(gpu::run_loop);
-    // prototype: the native window has to own the main thread, so the local server moves to another
-    if has("--native") {
-        std::thread::spawn(move || server::serve(listener));
-        if let Err(e) = native::run() {
-            win::message_box(&format!("The native window could not open:\n{e}"), "RigWarden", 0x10);
-        }
-        return;
-    }
+    // other copies talk to us over the local port; the window has to own this thread
+    std::thread::spawn(move || server::serve(listener));
     if !no_open {
-        std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_secs(1));
-            window::open();
-        });
+        ui::request();
     }
-    server::serve(listener);
+    // testing: --page <name>, --picture <file>, --input <steps>
+    let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned().unwrap_or_default();
+    ui::set_debug(value("--page"), value("--picture"), value("--input"));
+    ui::run_loop();
 }
 
 /// Become the one running copy, or hand over to the one that already is.
@@ -119,9 +114,9 @@ fn claim_port(takeover: bool, no_open: bool) -> Option<(tiny_http::Server, Optio
                     }
                 }
             }
-            // already running: just show / focus its window
-            if !no_open && !instance::ask("/api/show") {
-                window::open_in_browser(); // this process is about to exit, so it cannot host the window itself
+            // already running: just ask it to show its window
+            if !no_open {
+                instance::ask("/api/show");
             }
             return None;
         }

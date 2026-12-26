@@ -16,6 +16,7 @@ use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentThread, ReleaseMutex, SetThreadPriority, WaitForSingleObject};
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
+use crate::gpuload;
 use crate::store::{lock, log_event};
 use crate::verdicts::{self, *};
 use crate::{gpu, pdh, procs, storage, win};
@@ -416,11 +417,10 @@ struct Sample {
     temp: Option<f64>,
     perf: Option<f64>,
     temps: HashMap<String, f64>,
-    load: HashMap<String, f64>,
     shown: Value,
 }
 
-/// One load test at a time. The CPU load runs here; the GPU load runs in the Health page (WebGL) while this watches.
+/// One load test at a time, on the processor or on one graphics card.
 struct Run {
     cpu: bool,
     seconds: f64,
@@ -448,6 +448,9 @@ pub fn test_start(kind: &str, seconds: f64, target: Option<String>) -> Result<()
     if procs::battery().is_some_and(|b| b.plugged == Some(false)) {
         return Err("Plug in the charger first: a load test on battery gives wrong results and drains it.".into());
     }
+    // make sure the card can be used before saying a test is running
+    let card = if kind == "gpu" { Some(gpuload::prepare(target.as_deref())?) } else { None };
+    let target = card.as_ref().map(|c| c.luid.clone());
     let run = {
         let mut t = lock(&TESTS);
         if t.run.is_some() {
@@ -467,7 +470,7 @@ pub fn test_start(kind: &str, seconds: f64, target: Option<String>) -> Result<()
         t.run = Some(run.clone());
         run
     };
-    std::thread::spawn(move || watch_test(run));
+    std::thread::spawn(move || watch_test(run, card));
     Ok(())
 }
 
@@ -497,16 +500,6 @@ pub fn test_poll() -> Value {
            "errors": r.errors.load(Relaxed), "sample": sample})
 }
 
-/// The page reports what the graphics load saw.
-pub fn gpu_report(body: &Value) {
-    if let Some(r) = current().filter(|r| !r.cpu) {
-        r.errors.fetch_max(body["errors"].as_u64().unwrap_or(0), Relaxed);
-        let mut p = lock(&r.progress);
-        p.lost = p.lost.max(body["lost"].as_u64().unwrap_or(0));
-        p.poll = win::now();
-    }
-}
-
 /// About 0.1 s of work with a result that must always be the same.
 fn work() -> [u8; 32] {
     let mut out = [0u8; 32];
@@ -526,8 +519,29 @@ fn burn(run: &Run, reference: [u8; 32]) {
     }
 }
 
-fn watch_test(run: Arc<Run>) {
+/// Keep the chosen card busy until the test is over.
+fn burn_card(run: &Run, mut card: gpuload::Load) {
+    unsafe { SetThreadPriority(GetCurrentThread(), -1) };
+    while !run.halted.load(Relaxed) {
+        match card.step() {
+            gpuload::Step::Right => {}
+            gpuload::Step::Wrong => {
+                run.errors.fetch_add(1, Relaxed);
+            }
+            gpuload::Step::Lost => {
+                lock(&run.progress).lost += 1;
+                run.stop("the card stopped responding");
+            }
+        }
+    }
+}
+
+fn watch_test(run: Arc<Run>, card: Option<gpuload::Load>) {
     let mut workers = Vec::new();
+    if let Some(card) = card {
+        let r = run.clone();
+        workers.push(std::thread::spawn(move || burn_card(&r, card)));
+    }
     let speed = Speed::start();
     let mut load = procs::CpuLoad::start();
     if run.cpu {
@@ -548,7 +562,7 @@ fn watch_test(run: Arc<Run>) {
                 let shown = json!({"t": t, "temp": temp, "perf": perf, "usage": load.read()});
                 (Sample { t, temp, perf, shown, ..Sample::default() }, limits()["stop"].as_f64().unwrap_or(95.0), false)
             } else {
-                gpu_sample(t)
+                gpu_sample(t, run.target.as_deref().unwrap_or_default())
             };
             let temp = sample.temp;
             let mut p = lock(&run.progress);
@@ -559,7 +573,7 @@ fn watch_test(run: Arc<Run>) {
             } else if procs::battery().is_some_and(|b| b.plugged == Some(false)) {
                 Some("unplugged")
             } else if now - p.poll > 30.0 {
-                Some("page closed")
+                Some("window closed")
             } else if t >= run.seconds {
                 Some("finished")
             } else {
@@ -578,16 +592,15 @@ fn watch_test(run: Arc<Run>) {
 }
 
 /// (sample, stop temperature, thermal throttling seen)
-fn gpu_sample(t: f64) -> (Sample, f64, bool) {
+fn gpu_sample(t: f64, luid: &str) -> (Sample, f64, bool) {
     let adapters = gpu::adapters();
     let temps: HashMap<String, f64> = adapters.iter().filter_map(|a| a.temp.map(|t| (a.luid.clone(), t))).collect();
     let nv = nvidia();
     let temp = temps.values().copied().chain(nv.values().filter_map(|v| v["temp"].as_f64())).reduce(f64::max);
     let throttled = nv.values().any(|v| v["flags"].as_u64().unwrap_or(0) & THERMAL_FLAGS != 0);
-    let load = gpu::load();
-    let card = busiest(std::slice::from_ref(&load)).and_then(|l| adapters.iter().find(|a| a.luid == l).map(|a| a.name.clone()));
-    let shown = json!({"t": t, "temp": temp, "temps": temps, "load": load, "card": card});
-    (Sample { t, temp, perf: None, temps, load, shown }, GPU_STOP, throttled)
+    let card = adapters.iter().find(|a| a.luid == luid).map(|a| a.name.clone());
+    let shown = json!({"t": t, "temp": temp, "temps": temps, "card": card});
+    (Sample { t, temp, perf: None, temps, shown }, GPU_STOP, throttled)
 }
 
 fn finish(run: &Run) {
@@ -612,15 +625,12 @@ fn finish(run: &Run) {
     } else {
         res["lost"] = json!(p.lost);
         res["throttled"] = json!(p.throttled);
-        // which card was tested is measured, not asked: the browser's own answer can name a card that stays idle
-        let loads: Vec<HashMap<String, f64>> = after.iter().map(|s| s.load.clone()).collect();
-        if let Some(luid) = busiest(&loads) {
-            card_name = gpu::adapters().into_iter().find(|a| a.luid == luid).map(|a| a.name);
-            res["max_temp"] = json!(p.samples.iter().filter_map(|s| s.temps.get(&luid).copied()).reduce(f64::max));
-            results.push((format!("gpu{luid}"), res.clone()));
-            if let Some(target) = run.target.as_ref().filter(|t| **t != luid) {
-                results.push((format!("gpu{target}"), json!({"elsewhere": card_name})));
+        if let Some(luid) = &run.target {
+            card_name = gpu::adapters().into_iter().find(|a| a.luid == *luid).map(|a| a.name);
+            if let Some(own) = p.samples.iter().filter_map(|s| s.temps.get(luid).copied()).reduce(f64::max) {
+                res["max_temp"] = json!(own);
             }
+            results.push((format!("gpu{luid}"), res.clone()));
         }
     }
     let verdict = if errors > 0 || (!run.cpu && p.lost > 0) { "errors found" } else { "no errors" };

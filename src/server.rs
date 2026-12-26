@@ -1,4 +1,5 @@
-//! The local web server: the dashboard pages and their JSON API (same routes as the Python version).
+//! What the window (and another copy of the program) can ask for and do. The window calls `read` and `act`
+//! directly; over HTTP on 127.0.0.1 only "who are you", "show yourself" and "quit" are answered.
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -6,49 +7,40 @@ use regex::Regex;
 use serde_json::{json, Value};
 use tiny_http::{Header, Method, Request, Response, Server};
 
-use crate::store::{self, cfg, lock, log_event, module_on, paths, MB};
-use crate::{gpu, health, icons, install, installs, life, monitor, net, pill, procs, storage, tray, win, window};
+use crate::store::{self, cfg, log_event, module_on, paths, MB};
+use crate::{gpu, health, install, installs, life, monitor, net, pill, procs, storage, tray, win, window};
 
-/// The dashboard: one page per tab + shared css/js, built into the exe.
-const PAGES: [(&str, &[u8]); 12] = [
-    ("index.html", include_bytes!("../web/index.html")),
-    ("health.html", include_bytes!("../web/health.html")),
-    ("limiter.html", include_bytes!("../web/limiter.html")),
-    ("network.html", include_bytes!("../web/network.html")),
-    ("gpu.html", include_bytes!("../web/gpu.html")),
-    ("installs.html", include_bytes!("../web/installs.html")),
-    ("storage.html", include_bytes!("../web/storage.html")),
-    ("events.html", include_bytes!("../web/events.html")),
-    ("settings.html", include_bytes!("../web/settings.html")),
-    ("app.js", include_bytes!("../web/app.js")),
-    ("app.css", include_bytes!("../web/app.css")),
-    ("logo.png", include_bytes!("../web/logo.png")),
-];
-
-pub enum Reply {
-    Json(u16, Value),
-    Bytes(&'static str, &'static [u8]),
-    Png(Vec<u8>),
-}
+pub struct Reply(u16, Value);
 
 fn ok(v: Value) -> Reply {
-    Reply::Json(200, v)
+    Reply(200, v)
 }
 
 fn error(code: u16, message: impl Into<String>) -> Reply {
-    Reply::Json(code, json!({"error": message.into()}))
+    Reply(code, json!({"error": message.into()}))
 }
 
-fn page(path: &str) -> Option<Reply> {
-    let name = if path == "/" { "index.html" } else { path.strip_prefix('/')? };
-    let (_, body) = PAGES.iter().find(|p| p.0 == name)?;
-    let kind = match name.rsplit('.').next()? {
-        "html" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" => "application/javascript; charset=utf-8",
-        _ => "image/png",
-    };
-    Some(Reply::Bytes(kind, body))
+fn outcome(reply: Reply) -> Result<Value, String> {
+    match reply {
+        Reply(200, v) => Ok(v),
+        Reply(_, v) => Err(store::text(&v["error"])),
+    }
+}
+
+/// The answer to a question such as "/api/history?range=5m". Blocks as long as it takes.
+pub fn read(url: &str) -> Result<Value, String> {
+    std::panic::catch_unwind(|| outcome(get(url))).unwrap_or_else(|_| Err("unexpected error".into()))
+}
+
+/// Do something, such as "/api/trim" with its arguments, and whatever has to follow it.
+pub fn act(path: &str, body: &Value) -> Result<Value, String> {
+    let mut after: After = None;
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| post(path, body, &mut after).and_then(outcome)))
+        .unwrap_or_else(|_| Err("unexpected error".into()));
+    if let Some(f) = after {
+        std::thread::spawn(f);
+    }
+    done
 }
 
 fn percent_decode(s: &str) -> String {
@@ -99,24 +91,13 @@ fn info() -> Value {
 fn get(url: &str) -> Reply {
     let (path, q) = query(url);
     let param = |k: &str| q.get(k).map(String::as_str);
-    if let Some(p) = page(&path) {
-        return p;
-    }
-    let png = |p: Option<Vec<u8>>| p.map(Reply::Png).unwrap_or_else(|| error(404, "no icon"));
     match path.as_str() {
-        "/api/icon" => png(icons::for_app(&param("name").unwrap_or("").to_lowercase())),
-        "/api/now" => {
-            if param("ui").is_some() {
-                *lock(&window::UI_SEEN) = win::now();
-            }
-            ok(monitor::now_payload())
-        }
+        "/api/now" => ok(monitor::now_payload()),
         "/api/history" => result(monitor::history(param("range").unwrap_or("1h"), param("name"))),
         "/api/app" => ok(monitor::app_detail(param("name").unwrap_or(""))),
         "/api/events" => result(monitor::recent_events()),
         "/api/config" => ok(cfg().clone()),
         "/api/info" => ok(info()),
-        "/api/installs/icon" => png(installs::icon(param("id").unwrap_or(""))),
         "/api/installs" => result(installs::payload()),
         "/api/install" => ok(install::info()),
         "/api/health" => ok(health::check()),
@@ -145,7 +126,7 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
         "/api/config" => {
             let mut new = store::clean_cfg(body)?;
             let mut c = cfg();
-            for key in ["modules", "netrules", "minibar", "minibar_v", "notch_side", "notch_behavior", "notch_opacity", "first_run_done", "window_maximized"] {
+            for key in ["modules", "netrules", "minibar", "minibar_v", "notch_side", "notch_behavior", "notch_opacity", "first_run_done", "window_maximized", "columns", "inst_dismiss"] {
                 new[key] = c[key].clone();
             }
             new["minibar_v"] = json!(2);
@@ -195,10 +176,6 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
         "/api/health/stop" => {
             health::test_stop();
             ok(json!({}))
-        }
-        "/api/health/gpu-report" => {
-            health::gpu_report(body);
-            ok(health::test_poll())
         }
         "/api/health/driver" => ok(json!({"via": health::install_driver()})),
         "/api/installs/uninstall" => match installs::uninstall(&text("id")) {
@@ -293,7 +270,6 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
         }
         // the window is about to close: tell the user the app is still running
         "/api/closing" => {
-            *lock(&window::UI_SEEN) = 0.0;
             tray::balloon("RigWarden is still running", "Monitoring and limits stay active. Click the tray icon to reopen, or right-click to quit.");
             let closed = !window::find().is_empty();
             if closed {
@@ -338,7 +314,7 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
             if win::is_admin() {
                 return Ok(error(400, "already running as administrator"));
             }
-            if !life::relaunch_elevated(&["--takeover", "--no-open"]) {
+            if !life::relaunch_elevated(&["--takeover"]) {
                 return Ok(error(400, "Administrator permission was not granted")); // blocks on the UAC prompt
             }
             *after = Some(Box::new(|| life::quit_later(500, false)));
@@ -356,7 +332,7 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
                 Ok((dest, note)) => {
                     // the new copy waits (--takeover) until this one has gone
                     *after = Some(Box::new(|| {
-                        life::relaunch_normal(&["--takeover", "--no-open"], false);
+                        life::relaunch_normal(&["--takeover"], false);
                         life::quit_later(500, false);
                     }));
                     ok(json!({"dest": dest, "note": note}))
@@ -434,38 +410,22 @@ fn allowed(host: &str, port: u16, change: bool, token: &str) -> bool {
     (host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")) && (!change || token == "1")
 }
 
-fn handle(mut request: Request) {
+fn handle(request: Request) {
     let port = paths().port;
-    let url = request.url().to_string();
     let change = *request.method() == Method::Post;
+    let path = request.url().split('?').next().unwrap_or("").to_string();
     let mut after: After = None;
     let reply = if !allowed(&header(&request, "Host"), port, change, &header(&request, "X-RigWarden")) {
         error(403, if change { "forbidden" } else { "bad host" })
-    } else if change {
-        let mut raw = Vec::new();
-        let read = std::io::Read::read_to_end(&mut std::io::Read::take(request.as_reader(), 1 << 20), &mut raw);
-        let body: Result<Value, String> = match read {
-            Ok(_) if raw.is_empty() => Ok(json!({})),
-            Ok(_) => serde_json::from_slice(&raw).map_err(|e| e.to_string()),
-            Err(e) => Err(e.to_string()),
-        };
-        let path = url.split('?').next().unwrap_or("").to_string();
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body.and_then(|b| post(&path, &b, &mut after))))
-            .unwrap_or_else(|_| Err("unexpected error".into()))
-            .unwrap_or_else(|e| error(500, e))
-    } else if *request.method() == Method::Get {
-        std::panic::catch_unwind(|| get(&url)).unwrap_or_else(|_| error(500, "unexpected error"))
     } else {
-        error(404, "not found")
+        match (request.method(), path.as_str()) {
+            (Method::Get, "/api/info") => ok(info()),
+            (Method::Post, "/api/show" | "/api/quit") => post(&path, &json!({}), &mut after).unwrap_or_else(|e| error(500, e)),
+            _ => error(404, "not found"),
+        }
     };
-    let head = |name: &str, value: &str| Header::from_bytes(name, value).expect("fixed header");
-    let (code, kind, body, cache) = match reply {
-        Reply::Json(code, v) => (code, "application/json", v.to_string().into_bytes(), "no-store"),
-        Reply::Bytes(kind, b) => (200, kind, b.to_vec(), "no-store"),
-        Reply::Png(b) => (200, "image/png", b, "private, max-age=3600"),
-    };
-    let response = Response::from_data(body).with_status_code(code).with_header(head("Content-Type", kind)).with_header(head("Cache-Control", cache));
-    let _ = request.respond(response);
+    let kind = Header::from_bytes("Content-Type", "application/json").expect("fixed header");
+    let _ = request.respond(Response::from_data(reply.1.to_string().into_bytes()).with_status_code(reply.0).with_header(kind));
     if let Some(f) = after {
         std::thread::spawn(f);
     }
@@ -489,11 +449,10 @@ mod tests {
     }
 
     #[test]
-    fn pages_and_queries() {
-        assert!(matches!(page("/"), Some(Reply::Bytes("text/html; charset=utf-8", _))));
-        assert!(page("/../Cargo.toml").is_none() && page("/api/now").is_none());
+    fn queries() {
         let (path, q) = query("/api/history?range=5m&name=a%20b+c.exe&empty=&range=3d");
         assert_eq!((path.as_str(), q["range"].as_str(), q["name"].as_str(), q.contains_key("empty")), ("/api/history", "5m", "a b c.exe", false));
+        assert_eq!(read("/api/nothing"), Err("not found".into()));
         assert_eq!(percent_decode("100%"), "100%");
     }
 }

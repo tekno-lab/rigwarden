@@ -610,18 +610,6 @@ pub fn parse_battery_report(xml: &str) -> Option<Value> {
     Some(json!({"design": design, "full": full, "cycles": cycles}))
 }
 
-/// The adapter with the highest average utilisation over the samples, or None if none was really loaded.
-pub fn busiest(loads: &[std::collections::HashMap<String, f64>]) -> Option<String> {
-    let mut total: std::collections::BTreeMap<&String, f64> = Default::default();
-    for sample in loads {
-        for (luid, u) in sample {
-            *total.entry(luid).or_default() += u / loads.len() as f64;
-        }
-    }
-    let best = total.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))?;
-    (best.1 >= 30.0).then(|| best.0.clone())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -671,11 +659,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn busiest_needs_real_load() {
-        let m = |v: &[(&str, f64)]| v.iter().map(|(k, v)| (k.to_string(), *v)).collect();
-        assert_eq!(busiest(&[m(&[("a", 2.0), ("b", 95.0)]), m(&[("a", 40.0), ("b", 90.0)])]), Some("b".into()));
-        assert_eq!(busiest(&[m(&[("a", 5.0)])]), None);
-        assert_eq!(busiest(&[]), None);
-    }
 }

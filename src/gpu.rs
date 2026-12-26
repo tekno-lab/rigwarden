@@ -135,10 +135,6 @@ struct Gpu {
 
 static GPU: LazyLock<Mutex<Gpu>> = LazyLock::new(|| Mutex::new(Gpu { reason: "starting".into(), ..Gpu::default() }));
 
-/// luid -> utilisation %, for the health check's graphics load test.
-pub fn load() -> HashMap<String, f64> {
-    lock(&GPU).live.iter().map(|(k, v)| (k.clone(), v.util)).collect()
-}
 
 /// (pid, luid, engine type) of an "GPU Engine" counter instance.
 fn engine_of(name: &str) -> Option<(u32, String, String)> {
