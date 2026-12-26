@@ -53,7 +53,11 @@ fn main() {
     if paths.data_source == "default" {
         let installed = std::path::PathBuf::from(win::env("APPDATA")).join(store::OLD_NAME);
         if let Err(e) = store::import_data(old_data.as_deref().unwrap_or(&installed), &paths.data_dir) {
-            win::message_box(&format!("Could not copy your RamCapper history and settings:\n{e}\n\nThey are still where they were."), "RigWarden", 0x30);
+            // carrying on would create new files and the old ones would never be picked up, so ask
+            let ask = format!("Could not copy your RamCapper history and settings:\n{e}\n\nThey are still where they were.\n\nStart without them? Choose No to close RigWarden and try again later.");
+            if win::message_box(&ask, "RigWarden", 0x34) != 6 {
+                return;
+            }
         }
     }
     std::thread::spawn(monitor::sampler);

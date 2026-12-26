@@ -42,20 +42,50 @@ pub fn pointers(app_dir: &Path) -> [PathBuf; 3] {
     [app_dir.join("datadir.txt"), appdata.join("RigWarden").join("datadir.txt"), appdata.join(OLD_NAME).join("datadir.txt")]
 }
 
+/// Where a file is built before it gets its real name, so a half-written one is never taken for the real one.
+fn part(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".tmp");
+    name.into()
+}
+
+/// Replace a file all at once: a crash or a full disk leaves the old one as it was.
+pub fn write_whole(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let tmp = part(path);
+    let mut file = std::fs::File::create(&tmp)?;
+    std::io::Write::write_all(&mut file, data)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(tmp, path)
+}
+
+/// Back the open database up to `to`; it only gets that name once the whole copy is there.
+pub fn backup_whole(db: &Connection, to: &Path) -> Result<(), String> {
+    let tmp = part(to);
+    let _ = std::fs::remove_file(&tmp); // left by an earlier attempt
+    db.backup(rusqlite::MAIN_DB, &tmp, None).map_err(|e| e.to_string())?;
+    std::fs::rename(tmp, to).map_err(|e| e.to_string())
+}
+
 /// Copy history and settings from one data folder to another, never overwriting. The originals stay.
+/// All or nothing: if one file cannot be copied, none appears, so it can simply be tried again.
 pub fn copy_data(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
-    let mut copied_db = false;
-    for name in ["history.db", "config.json", "history.db-wal", "history.db-shm"] {
-        let (source, target) = (from.join(name), to.join(name));
-        // the two side files only make sense next to the database they came with
-        let wanted = name == "history.db" || name == "config.json" || copied_db;
-        if wanted && source.exists() && !target.exists() {
-            std::fs::copy(&source, &target)?;
-            copied_db |= name == "history.db";
+    let wanted = |name: &&str| from.join(name).exists() && !to.join(name).exists();
+    let database = wanted(&"history.db");
+    // the two side files only make sense next to the database they came with
+    let names: Vec<&str> = ["history.db-wal", "history.db-shm", "config.json", "history.db"]
+        .into_iter()
+        .filter(|name| wanted(name) && (database || !name.starts_with("history.db-")))
+        .collect();
+    let copied = names.iter().try_for_each(|name| std::fs::copy(from.join(name), part(&to.join(name))).map(drop));
+    if let Err(e) = copied {
+        for name in &names {
+            let _ = std::fs::remove_file(part(&to.join(name)));
         }
+        return Err(e);
     }
-    Ok(())
+    names.iter().try_for_each(|name| std::fs::rename(part(&to.join(name)), to.join(name)))
 }
 
 /// First run after the rename: bring RamCapper's data along. Does nothing once this folder has its own.
@@ -161,12 +191,27 @@ pub fn upgrade_cfg(mut c: Value) -> Value {
     c
 }
 
+/// The settings in `path`. A file that cannot be understood is copied to config.bad.json first (then true),
+/// because the next save replaces it.
+fn load_cfg(path: &Path) -> (Value, bool) {
+    let bytes = match std::fs::read(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (default_cfg(), false),
+        read => read.unwrap_or_default(),
+    };
+    let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes); // Notepad's byte-order mark
+    match serde_json::from_slice::<Value>(text) {
+        Ok(c) if c.is_object() => (upgrade_cfg(c), false),
+        _ => (default_cfg(), std::fs::copy(path, path.with_file_name("config.bad.json")).is_ok()),
+    }
+}
+
 pub static CFG: LazyLock<Mutex<Value>> = LazyLock::new(|| {
-    let loaded = std::fs::read_to_string(&paths().cfg).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    Mutex::new(match loaded {
-        Some(c) => upgrade_cfg(c),
-        None => default_cfg(),
-    })
+    let (c, kept) = load_cfg(&paths().cfg);
+    if kept {
+        // on its own thread: whoever asked for the settings may be holding the database
+        std::thread::spawn(|| log_event("info", "settings", "config.json could not be read. It was kept as config.bad.json and the default settings are in use."));
+    }
+    Mutex::new(c)
 });
 
 pub fn cfg() -> MutexGuard<'static, Value> {
@@ -174,7 +219,7 @@ pub fn cfg() -> MutexGuard<'static, Value> {
 }
 
 pub fn save_cfg(c: &Value) -> std::io::Result<()> {
-    std::fs::write(&paths().cfg, serde_json::to_string_pretty(c)?)
+    write_whole(&paths().cfg, serde_json::to_string_pretty(c)?.as_bytes())
 }
 
 pub fn module_on(name: &str) -> bool {
@@ -322,6 +367,62 @@ mod tests {
         import_data(&old, &new).unwrap(); // it has its own history now: old settings must not come back
         assert!(!new.join("config.json").exists());
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rw-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_settings_file_we_cannot_read_is_kept() {
+        let dir = scratch("bad-config");
+        let (path, bad) = (dir.join("config.json"), dir.join("config.bad.json"));
+        assert!(!load_cfg(&path).1 && !bad.exists()); // no file yet: nothing to keep
+        std::fs::write(&path, b"\xef\xbb\xbf{\"rules\": [1]}").unwrap();
+        assert_eq!(load_cfg(&path).0["rules"], json!([1])); // a byte-order mark is fine
+        for broken in [&b"{\"rules\": ["[..], b"[1]", b"\xff\xfe{\0}\0"] {
+            std::fs::write(&path, broken).unwrap();
+            let (c, kept) = load_cfg(&path);
+            assert!(kept && c["rules"] == json!([]));
+            assert_eq!(std::fs::read(&bad).unwrap(), broken);
+        }
+        write_whole(&path, b"{}").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"{}");
+        assert!(!part(&path).exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_failed_copy_leaves_nothing_and_can_be_retried() {
+        let dir = scratch("half-copy");
+        let (old, new) = (dir.join("old"), dir.join("new"));
+        std::fs::create_dir_all(old.join("config.json")).unwrap(); // a folder cannot be copied as a file
+        std::fs::write(old.join("history.db"), "history").unwrap();
+        assert!(import_data(&old, &new).is_err());
+        assert_eq!(std::fs::read_dir(&new).unwrap().count(), 0);
+        std::fs::remove_dir(old.join("config.json")).unwrap();
+        std::fs::write(old.join("config.json"), "settings").unwrap();
+        import_data(&old, &new).unwrap();
+        assert!(new.join("history.db").exists() && new.join("config.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_backup_is_complete_or_absent() {
+        let dir = scratch("backup");
+        let (from, to) = (dir.join("a.db"), dir.join("b.db"));
+        let db = open_db(&from).unwrap();
+        insert_event(&db, "info", "x", "kept").unwrap();
+        std::fs::write(part(&to), "half a database from last time").unwrap();
+        backup_whole(&db, &to).unwrap();
+        let detail: String = Connection::open(&to).unwrap().query_row("SELECT detail FROM events", [], |r| r.get(0)).unwrap();
+        assert_eq!(detail, "kept");
+        assert!(!part(&to).exists());
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

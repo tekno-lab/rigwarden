@@ -92,11 +92,11 @@ pub fn relocate(path: &str) -> Result<(String, Vec<String>), String> {
     if db.exists() {
         note.push("kept the history already in that folder".to_string());
     } else {
-        store::with_db(|source| source.backup(rusqlite::MAIN_DB, &db, None))?;
+        store::with_db(|source| Ok(store::backup_whole(source, &db)))??;
     }
     if !cfg_file.exists() {
         store::save_cfg(&cfg()).map_err(io)?;
-        std::fs::copy(&paths().cfg, &cfg_file).map_err(io)?;
+        store::write_whole(&cfg_file, &std::fs::read(&paths().cfg).map_err(io)?).map_err(io)?;
     }
     set_pointer(&dest)?;
     Ok((dest.to_string_lossy().into_owned(), note))
