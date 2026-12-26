@@ -16,6 +16,7 @@ mod installs;
 mod instance;
 mod life;
 mod monitor;
+mod native;
 mod net;
 mod pdh;
 mod pill;
@@ -72,6 +73,14 @@ fn main() {
     }
     std::thread::spawn(pill::run);
     std::thread::spawn(gpu::run_loop);
+    // prototype: the native window has to own the main thread, so the local server moves to another
+    if has("--native") {
+        std::thread::spawn(move || server::serve(listener));
+        if let Err(e) = native::run() {
+            win::message_box(&format!("The native window could not open:\n{e}"), "RigWarden", 0x10);
+        }
+        return;
+    }
     if !no_open {
         std::thread::spawn(|| {
             std::thread::sleep(Duration::from_secs(1));
