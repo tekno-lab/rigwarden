@@ -12,19 +12,23 @@ pub mod widgets;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align, Color32, Layout, RichText, Stroke, TextureHandle, Ui};
 use serde_json::{json, Value};
+use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent};
+use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MsgWaitForMultipleObjectsEx, PeekMessageW, TranslateMessage, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT};
 
-use crate::store::{self, lock};
+use crate::store;
 use crate::{icons, installs, monitor, server, window, win};
 use widgets::{bold, glyph, ic, num, pal, text};
 
 // ---------------------------------------------------------------- opening the window
 static OPEN: AtomicBool = AtomicBool::new(false);
-static WAKE: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
+/// Signalled when the window is wanted.
+static WAKE: LazyLock<isize> = LazyLock::new(|| unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) as isize });
 /// For testing: the page to start on, a file to save a picture of the window to before closing it, and input to
 /// feed in first ("click:x,y;scroll:x,y,lines;move:x,y", one step a second).
 static DEBUG: OnceLock<(String, String, String)> = OnceLock::new();
@@ -38,21 +42,29 @@ pub fn request() -> bool {
     if OPEN.swap(true, SeqCst) {
         return false;
     }
-    *lock(&WAKE.0) = true;
-    WAKE.1.notify_one();
+    unsafe { SetEvent(*WAKE as _) };
     true
 }
 
-/// The main thread lives here: it shows the window whenever it is asked for. Closing the window frees it all.
+/// Sleep until the window is asked for, still answering Windows: the UI library keeps hidden windows on this
+/// thread, and one that never replies stalls shutdown and other programs.
+fn wait_for_request() {
+    let wake = [*WAKE as windows_sys::Win32::Foundation::HANDLE];
+    unsafe {
+        while MsgWaitForMultipleObjectsEx(1, wake.as_ptr(), u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE) != WAIT_OBJECT_0 {
+            let mut message: MSG = std::mem::zeroed();
+            while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
+    }
+}
+
+/// The main thread lives here: it shows the window whenever it is asked for. Closing the window frees it.
 pub fn run_loop() -> ! {
     loop {
-        {
-            let mut asked = lock(&WAKE.0);
-            while !*asked {
-                asked = WAKE.1.wait(asked).unwrap_or_else(|e| e.into_inner());
-            }
-            *asked = false;
-        }
+        wait_for_request();
         if let Err(e) = run_window() {
             win::message_box(&format!("The RigWarden window could not open:\n{e}"), "RigWarden", 0x10);
         }
@@ -487,6 +499,7 @@ impl eframe::App for App {
         let pos = egui::pos2(n.first().copied().unwrap_or(0.0), n.get(1).copied().unwrap_or(0.0));
         input.events.push(egui::Event::PointerMoved(pos));
         match kind {
+            "type" => input.events.push(egui::Event::Text(rest.to_string())),
             "click" => {
                 input.events.push(button(pos, true));
                 self.release = Some(pos);
