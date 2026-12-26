@@ -1,8 +1,7 @@
 __pycache__/
 *.pyc
-build/
+target/
 dist/
-*.spec
 # runtime data - never commit
 *.db
 *.db-shm

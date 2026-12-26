@@ -1,0 +1,330 @@
+//! RamCapper.exe stays fully portable. It can also install itself: copy itself to Program Files, add Start menu / desktop
+//! shortcuts, an "Apps & features" uninstall entry and (optionally) start with Windows.
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::ptr::{null, null_mut};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use windows_sys::core::GUID;
+use windows_sys::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize};
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_SET_VALUE};
+
+use crate::store::{self, install_dir, paths, same_path};
+use crate::win;
+
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RamCapper";
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const PROGRAMS: &str = r"Microsoft\Windows\Start Menu\Programs";
+
+pub fn install_exe() -> PathBuf {
+    install_dir().join("RamCapper.exe")
+}
+
+pub fn is_installed_copy() -> bool {
+    same_path(&paths().app_dir, &install_dir())
+}
+
+// ---------------------------------------------------------------- shortcuts
+pub fn shortcut_path(place: &str) -> PathBuf {
+    let base = if place == "start" {
+        PathBuf::from(win::env("APPDATA")).join(PROGRAMS)
+    } else {
+        let profile = PathBuf::from(win::env("USERPROFILE"));
+        let desktop = profile.join("Desktop");
+        if desktop.is_dir() {
+            desktop
+        } else {
+            profile.join(r"OneDrive\Desktop")
+        }
+    };
+    base.join("RamCapper.lnk")
+}
+
+pub fn shortcut_state() -> Value {
+    let start = shortcut_path("start");
+    json!({"start": start.exists(), "desktop": shortcut_path("desktop").exists(), "frozen": true, "start_dir": start.parent()})
+}
+
+pub fn set_shortcut(place: &str, on: bool) -> Result<(), String> {
+    let path = shortcut_path(place);
+    if !on {
+        return match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        };
+    }
+    let exe = &paths().exe;
+    make_link(&path, exe, &paths().app_dir, exe, "")
+}
+
+type Com = *mut *const usize;
+
+/// Call entry `index` of a COM object's vtable with up to two pointer-sized arguments.
+unsafe fn method<F: Copy>(object: Com, index: usize) -> F {
+    let entry = (*object).add(index);
+    std::mem::transmute_copy::<usize, F>(&*entry)
+}
+
+fn check(hr: i32) -> Result<(), String> {
+    if hr < 0 {
+        Err(format!("shell link call failed (0x{:08X})", hr as u32))
+    } else {
+        Ok(())
+    }
+}
+
+type SetText = unsafe extern "system" fn(Com, *const u16) -> i32;
+type SetIcon = unsafe extern "system" fn(Com, *const u16, i32) -> i32;
+type Query = unsafe extern "system" fn(Com, *const GUID, *mut Com) -> i32;
+type Save = unsafe extern "system" fn(Com, *const u16, i32) -> i32;
+type Release = unsafe extern "system" fn(Com) -> u32;
+
+/// Create a .lnk with the Windows shell API (IShellLink / IPersistFile) - no PowerShell, no scripts.
+fn make_link(path: &Path, target: &Path, workdir: &Path, icon: &Path, args: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let w = |p: &Path| win::wide(&p.to_string_lossy());
+    let clsid = GUID::from_u128(0x00021401_0000_0000_C000_000000000046);
+    let shell_link = GUID::from_u128(0x000214F9_0000_0000_C000_000000000046);
+    let persist_file = GUID::from_u128(0x0000010B_0000_0000_C000_000000000046);
+    unsafe {
+        let initialised = CoInitializeEx(null(), 2) >= 0;
+        let mut link: Com = null_mut();
+        let mut file: Com = null_mut();
+        let result = (|| {
+            check(CoCreateInstance(&clsid, null_mut(), 1, &shell_link, &mut link as *mut _ as *mut _))?;
+            check(method::<SetText>(link, 20)(link, w(target).as_ptr()))?; // SetPath
+            check(method::<SetText>(link, 9)(link, w(workdir).as_ptr()))?; // SetWorkingDirectory
+            check(method::<SetText>(link, 11)(link, win::wide(args).as_ptr()))?; // SetArguments
+            check(method::<SetText>(link, 7)(link, win::wide("RamCapper - RAM monitor and limiter").as_ptr()))?; // SetDescription
+            check(method::<SetIcon>(link, 17)(link, w(icon).as_ptr(), 0))?; // SetIconLocation
+            check(method::<Query>(link, 0)(link, &persist_file, &mut file))?; // QueryInterface(IPersistFile)
+            check(method::<Save>(file, 6)(file, w(path).as_ptr(), 1))
+        })();
+        for object in [file, link] {
+            if !object.is_null() {
+                method::<Release>(object, 2)(object);
+            }
+        }
+        if initialised {
+            CoUninitialize();
+        }
+        result
+    }
+}
+
+// ---------------------------------------------------------------- start with Windows
+pub fn run_value() -> Option<String> {
+    win::Key::read(HKEY_CURRENT_USER, RUN_KEY)?.value("RamCapper").map(|v| v.text())
+}
+
+pub fn startup_link() -> PathBuf {
+    PathBuf::from(win::env("APPDATA")).join(PROGRAMS).join(r"Startup\RamCapper.lnk")
+}
+
+fn startup_enabled() -> bool {
+    startup_link().exists() || run_value().is_some()
+}
+
+/// Start RamCapper (hidden, in the tray) at sign-in: a shortcut in the Startup folder.
+/// (Older versions used a Run registry entry; that is removed here.)
+pub fn set_startup(on: bool, exe: Option<&Path>) -> Result<(), String> {
+    if let Some(k) = win::Key::open(HKEY_CURRENT_USER, RUN_KEY, KEY_SET_VALUE) {
+        k.delete_value("RamCapper");
+    }
+    if !on {
+        let _ = std::fs::remove_file(startup_link());
+        return Ok(());
+    }
+    let exe = exe.unwrap_or(&paths().exe);
+    make_link(&startup_link(), exe, exe.parent().unwrap_or(exe), exe, "--no-open")
+}
+
+pub fn info() -> Value {
+    json!({"frozen": true, "dir": install_dir(), "installed": install_exe().exists(), "running_installed": is_installed_copy(),
+           "startup": startup_enabled(), "version": store::VERSION})
+}
+
+// ---------------------------------------------------------------- install / uninstall
+fn link_places() -> [PathBuf; 4] {
+    [
+        PathBuf::from(win::env_or("ProgramData", r"C:\ProgramData")).join(PROGRAMS).join("RamCapper.lnk"), // start menu, everyone
+        shortcut_path("start"),
+        shortcut_path("desktop"),
+        PathBuf::from(win::env_or("PUBLIC", r"C:\Users\Public")).join(r"Desktop\RamCapper.lnk"),
+    ]
+}
+
+/// Ask a running RamCapper to quit and wait until its port is free (so its exe can be replaced / removed).
+fn wait_instance_gone() {
+    let end = Instant::now() + Duration::from_secs(20);
+    let mut asked = false;
+    while Instant::now() < end && crate::instance::info().is_some() {
+        if !asked {
+            asked = true;
+            crate::instance::ask("/api/quit");
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+fn do_install(desktop: bool, startup: bool) -> Result<(), String> {
+    wait_instance_gone();
+    let io = |e: std::io::Error| e.to_string();
+    let (dir, target) = (install_dir(), install_exe());
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    if !same_path(&paths().exe, &target) {
+        for attempt in 1.. {
+            match std::fs::copy(&paths().exe, &target) {
+                Ok(_) => break,
+                Err(e) if attempt == 30 => return Err(e.to_string()),
+                Err(_) => std::thread::sleep(Duration::from_millis(500)),
+            }
+        }
+    }
+    // the installed copy keeps its data in %APPDATA%\RamCapper (Program Files is read-only for normal users): bring the history along
+    let dest = PathBuf::from(win::env_or("APPDATA", &dir.to_string_lossy())).join("RamCapper");
+    std::fs::create_dir_all(&dest).map_err(io)?;
+    if !same_path(&paths().data_dir, &dest) {
+        let mut copied_db = false;
+        for name in ["history.db", "config.json", "history.db-wal", "history.db-shm"] {
+            let (from, to) = (paths().data_dir.join(name), dest.join(name));
+            let wanted = name == "history.db" || name == "config.json" || copied_db;
+            if wanted && from.exists() && !to.exists() {
+                std::fs::copy(&from, &to).map_err(io)?;
+                copied_db |= name == "history.db";
+            }
+        }
+    }
+    let size = (std::fs::metadata(&target).map_err(io)?.len() / 1024).max(1) as u32;
+    let exe = target.to_string_lossy().into_owned();
+    // machine-wide when elevated, else just this user
+    let key = win::Key::create(HKEY_LOCAL_MACHINE, UNINSTALL_KEY).or_else(|_| win::Key::create(HKEY_CURRENT_USER, UNINSTALL_KEY)).map_err(io)?;
+    for (name, value) in [("DisplayName", "RamCapper".to_string()), ("DisplayVersion", store::VERSION.to_string()), ("Publisher", "tekno-lab".to_string()),
+        ("InstallLocation", dir.to_string_lossy().into_owned()), ("DisplayIcon", exe.clone()), ("UninstallString", format!("\"{exe}\" --uninstall")),
+        ("URLInfoAbout", "https://github.com/tekno-lab/ramcapper".to_string())]
+    {
+        key.set_string(name, &value);
+    }
+    for (name, value) in [("NoModify", 1), ("NoRepair", 1), ("EstimatedSize", size)] {
+        key.set_dword(name, value);
+    }
+    let [start_all, start_user, desktop_user, _] = link_places();
+    // Start menu: for all users when we may, else this user only
+    match make_link(&start_all, &target, &dir, &target, "") {
+        Ok(()) => {
+            let _ = std::fs::remove_file(start_user);
+        }
+        Err(_) => make_link(&start_user, &target, &dir, &target, "")?,
+    }
+    if desktop {
+        make_link(&desktop_user, &target, &dir, &target, "")?;
+    } else {
+        let _ = std::fs::remove_file(desktop_user);
+    }
+    set_startup(startup, Some(&target))
+}
+
+fn do_uninstall(purge: bool) {
+    wait_instance_gone();
+    for link in link_places() {
+        let _ = std::fs::remove_file(link);
+    }
+    let _ = set_startup(false, None);
+    win::delete_key(HKEY_LOCAL_MACHINE, UNINSTALL_KEY);
+    win::delete_key(HKEY_CURRENT_USER, UNINSTALL_KEY);
+    if purge {
+        let appdata = win::env("APPDATA");
+        if !appdata.is_empty() {
+            let _ = std::fs::remove_dir_all(Path::new(&appdata).join("RamCapper"));
+        }
+    }
+    let dir = install_dir();
+    let ours = dir.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("ramcapper"));
+    if ours && dir.is_dir() {
+        // the running exe cannot delete itself: a detached helper removes the folder a few seconds after we exit
+        // (one raw command line, so cmd.exe sees the quotes around the path unchanged)
+        let d = dir.to_string_lossy();
+        let mut c = std::process::Command::new("cmd");
+        c.raw_arg(format!("/d /c ping -n 3 127.0.0.1 >nul & rd /s /q \"{d}\" & ping -n 5 127.0.0.1 >nul & rd /s /q \"{d}\""));
+        win::spawn(c, win::NO_WINDOW | win::NEW_GROUP);
+    }
+}
+
+/// Run this exe with `args`, elevated unless already admin. False if the UAC prompt was declined.
+pub fn spawn_with_args(args: &[String]) -> bool {
+    if win::is_admin() {
+        let mut c = std::process::Command::new(&paths().exe);
+        c.args(args);
+        return win::spawn(c, win::DETACHED);
+    }
+    win::shell_execute("runas", &paths().exe.to_string_lossy(), &win::list2cmdline(args), 0)
+}
+
+fn explorer(path: &Path) {
+    let mut c = std::process::Command::new("explorer.exe");
+    c.arg(path);
+    win::spawn(c, 0);
+}
+
+/// --install / --uninstall (also what Settings and Windows' "Apps & features" run).
+pub fn command_line() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let has = |f: &str| args.iter().any(|a| a == f);
+    let test = !win::env("RAMCAPPER_INSTALL_DIR").is_empty();
+    if !win::is_admin() && !test {
+        if !win::shell_execute("runas", &paths().exe.to_string_lossy(), &win::list2cmdline(&args), 1) {
+            win::message_box("Administrator permission is needed to install or remove RamCapper in Program Files.", "RamCapper", 0x30);
+        }
+        return;
+    }
+    let silent = has("--silent");
+    let from = args.iter().position(|a| a == "--from").and_then(|i| args.get(i + 1)).map(PathBuf::from);
+    let ask = |text: &str, title: &str| win::message_box(text, title, 0x24) == 6; // Yes/No + question icon
+    if has("--uninstall") {
+        let mut purge = has("--purge");
+        if !silent {
+            if !ask("Remove RamCapper from this PC?", "Uninstall RamCapper") {
+                return;
+            }
+            purge = ask("Also delete your history and settings?\n\n(Choose No to keep them in case you reinstall.)", "Uninstall RamCapper");
+        }
+        do_uninstall(purge);
+        if !silent {
+            win::message_box("RamCapper was uninstalled.", "RamCapper", 0x40);
+        }
+        return;
+    }
+    if !silent && !ask(&format!("Install RamCapper to\n{}?", install_dir().display()), "Install RamCapper") {
+        return;
+    }
+    if let Err(e) = do_install(!has("--no-desktop"), has("--startup")) {
+        win::message_box(&format!("Could not install RamCapper:\n{e}"), "RamCapper", 0x10);
+        if let Some(src) = from.filter(|p| p.exists()) {
+            if !has("--no-launch") {
+                explorer(&src); // bring the portable copy back
+            }
+        }
+        return;
+    }
+    if !has("--no-launch") {
+        explorer(&install_exe()); // explorer starts it without our elevation
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creates_a_shortcut() {
+        let dir = std::env::temp_dir().join(format!("rc-lnk-{}", std::process::id()));
+        let exe = win::exe_path();
+        let link = dir.join("t.lnk");
+        make_link(&link, &exe, &dir, &exe, "--no-open").unwrap();
+        assert!(std::fs::metadata(&link).unwrap().len() > 100);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

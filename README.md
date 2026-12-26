@@ -9,6 +9,8 @@
   See <b>what</b> is eating your memory, <b>when</b> it happened, and cap it.
 </p>
 
+> This is the **Rust** rebuild of RamCapper. The web pages, the API, `config.json` and `history.db` are the same as in the Python version.
+
 ![RamCapper dashboard](docs/screenshot.png)
 
 ## Features
@@ -57,7 +59,7 @@
 - **Notch stats bar** – a one-line notch that slides down from the top edge of the screen when you minimize the dashboard: RAM % with a live sparkline and used/total, total CPU, GPU usage, live download and upload speed (with icons) and your biggest app. It flashes limiter actions, pulses red when memory is critical, restores the dashboard on click and has a right-click menu. Choose when it shows (whenever the window is hidden / only when minimized / when all apps are minimized or you are on the desktop / always / off) in Settings. Set its opacity, and choose whether it stays visible or **pops out only when the mouse reaches the screen edge** it sits on. Place it on the bottom (just above the taskbar, the default), top, left or right edge – the side positions switch to a vertical dock layout with progress bars.
 - **Tray icon** – RamCapper keeps running when you close its window; the notification-area icon opens the dashboard (click) or quits (right-click). Start with `--no-tray` to disable it.
 - **Close window vs. Quit** – *Close window* only closes the dashboard (monitoring and limits keep running); *Quit* exits completely.
-- **Single instance** – starting RamCapper again, or clicking the tray icon, focuses the open window instead of opening another. A newer version automatically replaces an older one that is still running. (Task Manager shows two `RamCapper.exe` entries for the one-file build – that is PyInstaller's launcher plus the app, not two copies.)
+- **Single instance** – starting RamCapper again, or clicking the tray icon, focuses the open window instead of opening another. A newer version automatically replaces an older one that is still running.
 - **Shortcuts** – add RamCapper to the Start menu or desktop from **Settings**, then pin it to the taskbar from there (Windows does not let apps pin themselves).
 - **Administrator mode** – restart elevated from the app (UAC prompt) to manage elevated/system processes, see per-app bandwidth and create network limits.
 - **Optional installer (like AnyDesk)** – the portable `.exe` works as-is, and **Settings → Install RamCapper** can also install it to `C:\Program Files\RamCapper` with a Start menu entry, optional desktop shortcut and auto-start, plus an "Apps & features" uninstall entry. Your history moves with it (installed copies keep data in `%APPDATA%\RamCapper`). **Uninstall** removes everything and can keep or delete your data.
@@ -69,55 +71,28 @@
 ### Download
 Grab `RamCapper.exe` from the [Releases](../../releases) page and run it. A window opens; the app keeps running in the background (tray icon) until you press **Quit**.
 
-> The executable is not code-signed, so Windows SmartScreen may warn on first run ("More info → Run anyway"). Some antivirus products flag PyInstaller binaries; building from source (below) avoids that.
-
-### Run from source
-Requires Windows 10/11 and Python 3.9+.
-
-```bash
-git clone https://github.com/tekno-lab/ramcapper.git
-cd ramcapper
-pip install -r requirements.txt
-python ramcapper.py
-```
+> The executable is not code-signed, so Windows SmartScreen may warn on first run ("More info → Run anyway"). Building it yourself (below) gives you the same program.
 
 ## How to compile
 
-The portable executable is built with [PyInstaller](https://pyinstaller.org). The dashboard (`web/`) and icon are bundled into the single file.
-
-**Prerequisites:** Windows 10/11 · Python 3.9+ on `PATH` · internet access for `pip`.
-
-### One command
+**Prerequisites:** Windows 10/11 x64 · [Rust](https://rustup.rs) (stable, MSVC toolchain) · Visual Studio Build Tools with the C++ workload and a Windows SDK.
 
 ```bat
 build.bat
 ```
 
-This installs the dependencies and runs PyInstaller. The result is **`dist\RamCapper.exe`** (≈ 9 MB).
+This runs `cargo build --release` and copies the result to **`dist\RamCapper.exe`** (about 6 MB). The dashboard (`web/`), the vendor database, the icon and the sensor modules are built into the exe.
 
-### Manual build
-
-```bash
-pip install -r requirements.txt pyinstaller
-python -m PyInstaller --noconfirm --clean --onefile --noconsole ^
-    --icon assets\ramcapper.ico --name RamCapper ^
-    --add-data "web;web" --add-data "assets\oui.json.gz;assets" --add-data "assets\pawnio;assets\pawnio" ramcapper.py
-```
-
-Flag notes: `--onefile` produces the portable exe, `--noconsole` hides the console window, `--add-data` bundles the UI (`web/`) and the MAC-vendor database next to the code (Windows uses `;` as the separator).
-
-### Troubleshooting the build
+Run the tests with `cargo test`. Among them, `tests/python_health.json` holds what the Python version answered for a few hundred health-check cases, and the Rust verdicts must match it (regenerate with `python tools/make_fixtures.py <Python RamCapper folder>`).
 
 | Problem | Fix |
 |---|---|
-| `Unable to find ... index.html when adding binary and data files` | Run the command from the repository root (the folder containing `web/`). |
-| `ValueError: path is on mount 'D:', start on mount 'C:'` | Don't point `--workpath` / `--specpath` at a different drive than the project. The defaults are fine. |
-| Antivirus quarantines `dist\RamCapper.exe` | Common false positive for PyInstaller one-file apps. Add an exclusion or run from source. |
+| `link.exe` not found | Install the C++ workload in Visual Studio Build Tools. |
 | Replacing a running exe fails | Press **Quit** in RamCapper (or run `kill.bat`) first. |
 
 ### Regenerating the icon (optional)
 
-The icon source is `assets/icon.svg`. To rebuild `assets/ramcapper.ico` and `assets/icon.png` (needs `pip install pillow` and Microsoft Edge):
+The icon source is `assets/icon.svg`. To rebuild `assets/ramcapper.ico` and `assets/icon.png` (needs Python, `pip install pillow` and Microsoft Edge):
 
 ```bash
 python tools/make_icon.py
@@ -137,7 +112,7 @@ python tools/make_icon.py
 
 You can also restart as administrator and move the data folder from the **Settings** tab.
 
-`run.bat`, `run_admin.bat` and `kill.bat` are convenience launchers for the source version (`kill.bat` also stops the exe).
+`kill.bat` stops a running RamCapper.
 
 ### Data location
 
@@ -152,8 +127,8 @@ You can also restart as administrator and move the data folder from the **Settin
 
 ## How it works
 
-- A sampler thread reads per-process memory with [psutil](https://github.com/giampaolo/psutil) every 2 s and stores the top apps in SQLite every 5 s.
-- A tiny `http.server` on `127.0.0.1` serves the single-page dashboard and a JSON API. State-changing calls require a custom header and a matching `Host`, which blocks cross-site and DNS-rebinding requests.
+- A sampler thread reads per-process memory (`NtQuerySystemInformation`) every 2 s and stores the top apps in SQLite every 5 s.
+- A small HTTP server on `127.0.0.1` serves the dashboard and a JSON API. State-changing calls require a custom header and a matching `Host`, which blocks cross-site and DNS-rebinding requests.
 - Trimming uses `EmptyWorkingSet`; hard caps use `SetProcessWorkingSetSizeEx` with the hard-max flag; both are skipped for clipboard-related processes.
 - Memory shown is the **working set** (like Task Manager's "Memory" column, including shared pages), so a trim is visible immediately.
 
@@ -167,23 +142,26 @@ You can also restart as administrator and move the data folder from the **Settin
 ## Project layout
 
 ```
-ramcapper.py      backend: sampler, limiter, network/storage modules, HTTP server
-health.py         health checks: disk / CPU / GPU / battery readers, verdicts, load tests (check: python tools/test_health.py)
-web/              dashboard: one page per tab (index, limiter, network, storage, events, settings) + shared app.css / app.js
-assets/           icon source (SVG), .ico and .png, MAC-vendor database (oui.json.gz)
-tools/            helper scripts (icon generation, make_oui.py to refresh the vendor database from the IEEE registry)
-build.bat         one-command PyInstaller build
-run*.bat kill.bat launchers for the source version
+src/main.rs       start-up, single instance          src/server.rs    web pages and JSON API
+src/monitor.rs    sampler, limiter, history          src/procs.rs     processes, memory, CPU, battery
+src/net.rs        connections, limits                src/devices.rs   local-network discovery
+src/bandwidth.rs  per-app bandwidth (ETW)            src/gpu.rs       GPU counters
+src/health.rs     hardware readers, load tests       src/verdicts.rs  health verdicts and decoders
+src/installs.rs   install monitor                    src/storage.rs   disk-usage scan
+src/pill.rs       notch stats bar (draw.rs: GDI+)    src/tray.rs      tray icon
+src/install.rs    installer, shortcuts, auto-start   src/life.rs      quit, restart, data folder
+web/              dashboard: one page per tab        assets/          icons, vendor database, sensor modules
+tools/            icon, vendor-database and test-case generators
 ```
 
 ## Antivirus warnings
 
 The optional CPU temperature driver (PawnIO) is not part of RamCapper.exe: it is installed only if you ask for it, from its publisher through winget, and can be removed in Apps & features. A few security products may still dislike hardware-access drivers.
 
-`RamCapper.exe` is an **unsigned** program packaged with PyInstaller, and unsigned PyInstaller executables are a common source of antivirus *false positives*. RamCapper also does things monitoring tools legitimately do (trim and end other processes, read per-process network/GPU counters, optionally scan your LAN or add firewall rules), which some heuristics dislike. What it does to stay out of the way:
+`RamCapper.exe` is an **unsigned** program, and unsigned programs are a common source of antivirus *false positives*. RamCapper also does things monitoring tools legitimately do (trim and end other processes, read per-process network/GPU counters, optionally scan your LAN or add firewall rules), which some heuristics dislike. What it does to stay out of the way:
 
 - **Nothing is persistent unless you choose it.** "Start with Windows" and the installer are opt-in; auto-start is a normal shortcut in your Startup folder (no Run-registry entry), and it can be removed in Settings.
-- No UPX compression, no scripts with `ExecutionPolicy Bypass`, no hidden-window tricks, no simulated key presses; shortcuts are created with the Windows shell API.
+- No executable packing, no scripts with `ExecutionPolicy Bypass`, no simulated key presses; shortcuts are created with the Windows shell API.
 - The web UI only listens on `127.0.0.1`, and nothing is sent anywhere (no telemetry, no update checks).
 - The exe has proper file properties (company, description, version) and every release lists its SHA-256.
 
