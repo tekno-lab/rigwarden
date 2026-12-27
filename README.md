@@ -34,7 +34,7 @@ Four tabs, in plain language:
 - **Apps** – which apps are using the network, with **Limit**, **Block** and **End app** beside each. With administrator rights it also shows each app's download and upload speed, busiest first (Windows ETW).
 - **Devices** – who else is on your local network, named by what they are (router, phone, smart plug, printer…), with new devices marked. Found by hostname (NetBIOS, mDNS, router DNS), UPnP description, a MAC-vendor database and a light port check. **Rename** any of them.
 - **Limits** – apps that are blocked (Windows Firewall rule) or upload-limited (Windows QoS). Both need administrator rights; Windows can't limit download speed natively.
-- **All connections** – the technical view: what each app is connected to, on the internet, your network or this PC.
+- **All connections** – the technical view: what each app is connected to, on the internet, your network or this PC, with a filter for each connection state (established, listening, time wait…).
 
 ### GPU
 - **GPU tab** – every graphics card (NVIDIA, AMD, Intel) with live utilization, a 5-minute history chart, video-memory use and engine breakdown (3D, Copy, Video…), plus a table showing **how much of each card every app is using** (usage and VRAM per card). Same sortable / hideable columns. No admin needed.

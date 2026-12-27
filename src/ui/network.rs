@@ -20,6 +20,16 @@ enum Tab {
     Connections,
 }
 
+/// Connection states that can be filtered: what `state_word` says, and the checkbox's label.
+const STATES: [(&str, &str); 6] = [
+    ("Connected", "Connected (established)"),
+    ("Waiting for others", "Waiting (listening)"),
+    ("Connecting", "Connecting"),
+    ("Just ended", "Just ended (time wait)"),
+    ("Closing", "Closing"),
+    ("Open", "Open (UDP)"),
+];
+
 pub struct State {
     tab: Tab,
     /// The app whose upload limit is being typed in.
@@ -28,7 +38,8 @@ pub struct State {
     apps: Sort,
     conns: Sort,
     filter: String,
-    listening: bool,
+    /// Unticked states, as `state_word` says them.
+    hidden: HashSet<&'static str>,
     /// (MAC, name being typed) while a device is renamed.
     renaming: Option<(String, String)>,
     limit_app: String,
@@ -47,7 +58,7 @@ impl Default for State {
             apps: widgets::sort_by("bw", true),
             conns: widgets::sort_by("app", false),
             filter: String::new(),
-            listening: false,
+            hidden: HashSet::from(["Waiting for others"]),
             renaming: None,
             limit_app: String::new(),
             block: false,
@@ -544,15 +555,28 @@ fn connections(state: &mut State, ui: &mut Ui, sh: &mut Shell, data: &Value) {
             if !state.filter.is_empty() && ui.button("Clear").clicked() {
                 state.filter.clear();
             }
-            ui.checkbox(&mut state.listening, "Also show apps waiting for others to connect");
         });
         let needle = state.filter.trim().to_lowercase();
-        let shown: Vec<&Value> = list(&data["conns"])
+        let found: Vec<&Value> = list(&data["conns"])
             .iter()
-            .filter(|c| state.listening || c["st"] != "LISTEN")
             .filter(|c| needle.is_empty() || format!("{} {}:{} {}:{} {} {}", text(&c["proc"]), text(&c["l"]), num(&c["lp"]), text(&c["r"]), num(&c["rp"]), text(&c["host"]), state_word(text(&c["st"]))).to_lowercase().contains(&needle))
-            .take(400)
             .collect();
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 16.0;
+            ui.label(muted(ui, "Show:"));
+            for (word, label) in STATES {
+                let count = found.iter().filter(|c| state_word(text(&c["st"])) == word).count();
+                let mut on = !state.hidden.contains(word);
+                if ui.checkbox(&mut on, format!("{label}  {count}")).changed() {
+                    if on {
+                        state.hidden.remove(word);
+                    } else {
+                        state.hidden.insert(word);
+                    }
+                }
+            }
+        });
+        let shown: Vec<&Value> = found.into_iter().filter(|c| !state.hidden.contains(state_word(text(&c["st"])))).take(400).collect();
         let columns = [
             col("app", "App", Width::Flex(1.0)).fixed(),
             col("remote", "Connected to", Width::Flex(1.8)),
@@ -578,7 +602,7 @@ fn connections(state: &mut State, ui: &mut Ui, sh: &mut Shell, data: &Value) {
                 text(&c["r"]).to_string()
             }
         };
-        widgets::table(ui, "net-conns", &columns, &shown, &mut state.conns, 34.0, "No connections",
+        widgets::table(ui, "net-conns", &columns, &shown, &mut state.conns, 34.0, "Nothing to show. Tick more states above, or clear the search.",
             |c, id| match id {
                 "pid" => Key::Num(num(&c["pid"])),
                 "proto" => Key::Text(text(&c["proto"]).into()),
@@ -707,6 +731,10 @@ mod tests {
         assert_eq!(device_type(""), "");
         assert_eq!(state_word("ESTABLISHED"), "Connected");
         assert_eq!(state_word("CLOSE_WAIT"), "Closing");
+        // every state Windows can report has a checkbox
+        for state in ["", "CLOSE", "LISTEN", "SYN_SENT", "SYN_RECV", "ESTABLISHED", "FIN_WAIT1", "FIN_WAIT2", "CLOSE_WAIT", "CLOSING", "LAST_ACK", "TIME_WAIT", "DELETE_TCB"] {
+            assert!(STATES.iter().any(|s| s.0 == state_word(state)), "{state}");
+        }
         assert_eq!(kbps(" 1.5 ", true), Some(1500));
         assert_eq!(kbps("1", false), Some(8));
         assert_eq!(kbps("0", true), None);
