@@ -1,6 +1,6 @@
 [package]
 name = "rigwarden"
-version = "2.1.0"
+version = "2.1.1"
 edition = "2021"
 description = "RigWarden - PC monitor, limiter and health check"
 license = "PolyForm-Noncommercial-1.0.0"

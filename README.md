@@ -29,10 +29,12 @@
 - **Kill** – end an app (all its processes) straight from the app list.
 
 ### Network *(opt-in)*
-- **Per-app bandwidth** – real-time download/upload per app (TCP and UDP) with session totals, sorted busiest-first. Uses Windows ETW, which requires administrator rights.
-- **Connections** – live connections per app, throughput chart, and an **End** button per connection's process.
-- **Device discovery** – scans your local subnet and alerts on new devices. Devices are identified by hostname (NetBIOS, mDNS, router DNS), UPnP description, a MAC-vendor database and a light port fingerprint (router, printer, Chromecast, IoT…). Click ✎ to give any device your own name.
-- **Network limits** – per-app **Throttle upload** (Windows QoS) or **Block internet** (Windows Firewall rule), plus **Kill**. Limits need administrator rights; download speed can't be limited natively by Windows.
+Four tabs, in plain language:
+
+- **Apps** – which apps are using the network, with **Limit**, **Block** and **End app** beside each. With administrator rights it also shows each app's download and upload speed, busiest first (Windows ETW).
+- **Devices** – who else is on your local network, named by what they are (router, phone, smart plug, printer…), with new devices marked. Found by hostname (NetBIOS, mDNS, router DNS), UPnP description, a MAC-vendor database and a light port check. **Rename** any of them.
+- **Limits** – apps that are blocked (Windows Firewall rule) or upload-limited (Windows QoS). Both need administrator rights; Windows can't limit download speed natively.
+- **All connections** – the technical view: what each app is connected to, on the internet, your network or this PC.
 
 ### GPU
 - **GPU tab** – every graphics card (NVIDIA, AMD, Intel) with live utilization, a 5-minute history chart, video-memory use and engine breakdown (3D, Copy, Video…), plus a table showing **how much of each card every app is using** (usage and VRAM per card). Same sortable / hideable columns. No admin needed.

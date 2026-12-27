@@ -80,7 +80,6 @@ pub mod ic {
     pub const LOG: char = '\u{E9F9}';
     pub const POWER: char = '\u{E7E8}';
     pub const BOLT: char = '\u{E945}';
-    pub const PENCIL: char = '\u{E70F}';
     pub const CLOSE: char = '\u{E711}';
     pub const SORT_DOWN: char = '\u{E70D}';
     pub const SORT_UP: char = '\u{E70E}';
