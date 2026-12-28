@@ -186,6 +186,8 @@ pub struct Shell {
     pub page: Page,
     /// An app name the Limiter page should start with.
     pub limit_app: Option<String>,
+    /// Settings should open on its Install tab.
+    pub open_install: bool,
     done: (Sender<String>, Receiver<String>),
     toasts: Vec<(String, Instant)>,
     confirm: Option<Confirm>,
@@ -197,7 +199,7 @@ pub const SECOND: Duration = Duration::from_secs(1);
 
 impl Shell {
     fn new(ctx: egui::Context) -> Shell {
-        Shell { ctx, data: Data::default(), page: Page::Memory, limit_app: None, done: channel(), toasts: Vec::new(), confirm: None, icons: HashMap::new(), loading: Vec::new() }
+        Shell { ctx, data: Data::default(), page: Page::Memory, limit_app: None, open_install: false, done: channel(), toasts: Vec::new(), confirm: None, icons: HashMap::new(), loading: Vec::new() }
     }
 
     pub fn get(&mut self, url: &str, seconds: u64) -> Arc<Value> {
@@ -391,14 +393,17 @@ impl App {
             } else if response.hovered() || response.has_focus() {
                 ui.painter().rect_filled(rect, 10.0, p.panel2);
             }
+            let off = settings::feature_of(page).is_some_and(|f| !store::module_on(f.name));
             let color = if on { p.text } else { p.muted };
             let painter = ui.painter();
             painter.text(rect.left_center() + egui::vec2(20.0, 0.0), egui::Align2::CENTER_CENTER, icon, egui::FontId::new(16.0, egui::FontFamily::Name("icons".into())), if on { p.accent } else { color });
             painter.text(rect.left_center() + egui::vec2(40.0, 0.0), egui::Align2::LEFT_CENTER, name, egui::FontId::new(14.0, egui::FontFamily::Name("bold".into())), color);
-            if page == Page::Limiter && rules > 0 {
-                painter.text(rect.right_center() - egui::vec2(14.0, 0.0), egui::Align2::CENTER_CENTER, rules, egui::FontId::proportional(12.0), p.text);
+            let mark = if off { "Off".to_string() } else if page == Page::Limiter && rules > 0 { rules.to_string() } else { String::new() };
+            if !mark.is_empty() {
+                painter.text(rect.right_center() - egui::vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, mark, egui::FontId::proportional(12.0), if off { p.muted } else { p.text });
             }
-            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+            let spoken = if off { format!("{name}, off") } else { name.to_string() };
+            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, spoken.as_str()));
             if response.clicked() {
                 self.shell.page = page;
             }
@@ -540,7 +545,10 @@ impl eframe::App for App {
                     });
                 }
                 let sh = &mut self.shell;
-                match sh.page {
+                // Network, Installs and Storage show their own switch; the others get the same notice here
+                if let Some(f) = settings::feature_of(sh.page).filter(|f| matches!(sh.page, Page::Health | Page::Limiter | Page::Gpu) && !store::module_on(f.name)) {
+                    settings::turned_off(ui, sh, f);
+                } else { match sh.page {
                     Page::Memory => memory::show(&mut self.memory, ui, sh),
                     Page::Health => health::show(&mut self.health, ui, sh, &test),
                     Page::Limiter => limits::limiter(&mut self.limits, ui, sh),
@@ -550,7 +558,7 @@ impl eframe::App for App {
                     Page::Storage => library::storage(&mut self.library, ui, sh),
                     Page::Events => limits::events(&mut self.limits, ui, sh),
                     Page::Settings => settings::show(&mut self.settings, ui, sh),
-                }
+                } }
                 ui.add_space(32.0);
             });
         });
@@ -569,7 +577,7 @@ impl eframe::App for App {
 pub fn module_switch(ui: &mut Ui, sh: &mut Shell, module: &'static str) -> bool {
     let mut on = store::module_on(module);
     if widgets::switch(ui, &mut on, module).changed() {
-        sh.act("/api/module", json!({"name": module, "enabled": on}), |_| String::new());
+        settings::set_feature(sh, module, on);
     }
     ui.label(if on { "Active" } else { "Off" });
     on

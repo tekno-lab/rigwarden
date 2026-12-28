@@ -253,6 +253,18 @@ pub fn run_loop() {
     let mut counters: Option<Counters> = None;
     let (mut born, mut adapters_at) = (0.0, 0.0);
     loop {
+        if !crate::store::module_on("gpu") {
+            pill::set_gpu(None);
+            counters = None;
+            {
+                let mut g = lock(&GPU);
+                g.live.clear();
+                g.hist.clear();
+                g.apps.clear();
+            }
+            std::thread::sleep(Duration::from_secs(2));
+            continue;
+        }
         if win::now() - adapters_at > 120.0 || lock(&GPU).adapters.is_empty() {
             adapters_at = win::now();
             let found = adapters();

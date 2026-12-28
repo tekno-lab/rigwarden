@@ -100,6 +100,7 @@ fn get(url: &str) -> Reply {
         "/api/info" => ok(info()),
         "/api/installs" => result(installs::payload()),
         "/api/install" => ok(install::info()),
+        "/api/health" if !module_on("health") => error(409, "health checks are off"),
         "/api/health" => ok(health::check()),
         "/api/health/progress" => ok(health::check_progress()),
         "/api/health/test" => ok(health::test_poll()),
@@ -150,6 +151,7 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
                 match name.as_str() {
                     "network" => net::reset(),
                     "storage" => storage::free(),
+                    "health" => health::test_stop(),
                     _ => {}
                 }
             }
@@ -160,6 +162,7 @@ fn post(path: &str, body: &Value, after: &mut After) -> Result<Reply, String> {
             net::scan_now();
             ok(json!({}))
         }
+        "/api/health/test" if !module_on("health") => error(409, "health checks are off"),
         "/api/health/test" => {
             let minutes = match &body["minutes"] {
                 Value::Null => Some(5.0),

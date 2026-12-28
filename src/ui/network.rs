@@ -196,13 +196,7 @@ fn summary(ui: &mut Ui, data: &Value) {
 fn tabs(state: &mut State, ui: &mut Ui, data: &Value) {
     let limits = list(&data["netrules"]).len();
     let limits = if limits > 0 { format!("Limits ({limits})") } else { "Limits".to_string() };
-    ui.horizontal(|ui| {
-        ui.spacing_mut().button_padding = egui::vec2(16.0, 6.0);
-        ui.spacing_mut().interact_size.y = 34.0;
-        for (tab, name) in [(Tab::Apps, "Apps"), (Tab::Devices, "Devices"), (Tab::Limits, limits.as_str()), (Tab::Connections, "All connections")] {
-            ui.selectable_value(&mut state.tab, tab, name);
-        }
-    });
+    widgets::tabs(ui, &mut state.tab, &[(Tab::Apps, "Apps"), (Tab::Devices, "Devices"), (Tab::Limits, limits.as_str()), (Tab::Connections, "All connections")]);
 }
 
 fn throughput(ui: &mut Ui, data: &Value) {

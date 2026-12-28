@@ -11,7 +11,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The name this program had before. Still needed to take over its data, install and running copy.
 pub const OLD_NAME: &str = "RamCapper";
 pub const MB: u64 = 1024 * 1024;
-pub const MODULES: [&str; 3] = ["network", "storage", "installs"];
+pub const MODULES: [&str; 6] = ["network", "storage", "installs", "limiter", "health", "gpu"];
 pub const ACTIONS: [&str; 4] = ["notify", "trim", "cap", "terminate"];
 
 pub struct Paths {
@@ -222,8 +222,13 @@ pub fn save_cfg(c: &Value) -> std::io::Result<()> {
     write_whole(&paths().cfg, serde_json::to_string_pretty(c)?.as_bytes())
 }
 
+/// Whether a feature is switched on. Network, storage and installs start off; the others are on until switched off.
+pub fn feature_on(c: &Value, name: &str) -> bool {
+    c["modules"][name].as_bool().unwrap_or(!matches!(name, "network" | "storage" | "installs"))
+}
+
 pub fn module_on(name: &str) -> bool {
-    cfg()["modules"][name].as_bool().unwrap_or(false)
+    feature_on(&cfg(), name)
 }
 
 /// Python's int(): numbers (truncated) and numeric strings; anything else is an error.
@@ -352,6 +357,18 @@ pub fn log_event(kind: &str, app: &str, detail: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn features_keep_their_defaults_until_switched() {
+        let old = json!({"modules": {"network": false, "storage": false, "installs": false}});
+        for name in ["limiter", "health", "gpu"] {
+            assert!(feature_on(&old, name), "{name} must stay on for settings saved before it had a switch");
+        }
+        for name in ["network", "storage", "installs"] {
+            assert!(!feature_on(&old, name) && !feature_on(&json!({}), name));
+        }
+        assert!(!feature_on(&json!({"modules": {"limiter": false}}), "limiter"));
+    }
 
     #[test]
     fn old_data_is_imported_once_and_left_in_place() {

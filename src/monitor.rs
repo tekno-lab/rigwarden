@@ -210,11 +210,21 @@ fn apply_caps(rule: &Value, a: &App, wanted: &mut HashSet<u32>) {
     }
 }
 
-fn run_limiter(now: f64, percent: f64, apps: &BTreeMap<String, App>) {
-    let (rules, global) = {
-        let c = cfg();
+/// The rules and auto-trim settings to act on: none while the Limiter is switched off.
+fn limiter_inputs(c: &Value) -> (Value, Value) {
+    if store::feature_on(c, "limiter") {
         (c["rules"].clone(), c["global"].clone())
-    };
+    } else {
+        (Value::Null, Value::Null)
+    }
+}
+
+fn run_limiter(now: f64, percent: f64, apps: &BTreeMap<String, App>) {
+    let (rules, global) = limiter_inputs(&cfg());
+    if rules.is_null() {
+        // switched back on later, a rule starts counting from zero again
+        state().breach.clear();
+    }
     let mut wanted = HashSet::new();
     for r in rules.as_array().map(Vec::as_slice).unwrap_or_default() {
         if !store::truthy(&r["enabled"], true) {
@@ -536,6 +546,14 @@ pub fn app_detail(name: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_switched_off_limiter_gets_no_rules() {
+        let mut c = json!({"rules": [{"name": "a.exe"}], "global": {"enabled": true}});
+        assert_eq!(limiter_inputs(&c), (c["rules"].clone(), c["global"].clone()));
+        c["modules"] = json!({"limiter": false});
+        assert_eq!(limiter_inputs(&c), (Value::Null, Value::Null));
+    }
 
     fn proc(pid: u32, name: &str, rss: u64) -> Proc {
         Proc { pid, name: name.into(), own: rss / 2, rss, private: rss / 2, created: 0, threads: 1 }

@@ -210,6 +210,17 @@ pub fn title(ui: &mut Ui, text: &str, sub: &str) {
     });
 }
 
+/// A row of tabs under a page heading.
+pub fn tabs<T: Copy + PartialEq>(ui: &mut Ui, current: &mut T, items: &[(T, &str)]) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().button_padding = egui::vec2(16.0, 6.0);
+        ui.spacing_mut().interact_size.y = 34.0;
+        for (tab, name) in items {
+            ui.selectable_value(current, *tab, *name);
+        }
+    });
+}
+
 /// Page heading with controls on the right.
 pub fn header(ui: &mut Ui, name: &str, description: &str, right: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {

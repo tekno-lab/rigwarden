@@ -181,6 +181,7 @@ fn install_banner(ui: &mut Ui, sh: &mut Shell) {
         }
         if widgets::primary(ui, "Install…").clicked() {
             sh.page = Page::Settings;
+            sh.open_install = true;
         }
     });
 }
